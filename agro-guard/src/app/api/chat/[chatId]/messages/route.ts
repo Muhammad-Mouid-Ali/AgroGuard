@@ -1,183 +1,116 @@
+import type { Content } from "@google/genai";
 import mongoose from "mongoose";
-import type { Content } from "@google/generative-ai";
-import { connectDB } from "@/lib/db";
-import { getUserFromRequest } from "@/lib/auth-jwt";
-import AgroChat from "@/models/agroChat";
+import { guard, jsonError, LIMITS } from "@/lib/api-guard";
+import { CHAT_SYSTEM_PROMPT, REWRITE_SYSTEM_PROMPT } from "@/lib/agro-prompts";
 import {
-  getGeminiClient,
-  geminiChatModelCandidates,
+  geminiConfigured,
   geminiErrorMessage,
-  geminiExtraUserHint,
+  generateText,
+  streamText,
 } from "@/lib/gemini";
-import { AGRO_CHAT_SYSTEM_PROMPT } from "@/lib/agro-prompts";
+import {
+  citedSources,
+  cleanCitations,
+  NO_ANSWER,
+  passagesBlock,
+  toSources,
+  type Source,
+} from "@/lib/rag/answer";
+import { searchLibrary } from "@/lib/rag/library";
+import AgroChat from "@/models/agroChat";
 
 type RouteCtx = { params: Promise<{ chatId: string }> };
-
 type Msg = { role: string; content: string };
 
-/**
- * Stream assistant reply (SSE). Persists the user message first, then streams tokens,
- * then saves the full assistant message when the stream completes.
- */
-export async function POST(req: Request, ctx: RouteCtx) {
-  const user = getUserFromRequest(req);
-  if (!user) {
-    return new Response(JSON.stringify({ error: "Unauthorized" }), {
-      status: 401,
-      headers: { "Content-Type": "application/json" },
+const MAX_QUESTION = 2000;
+/** Earlier messages sent along for context. */
+const HISTORY = 8;
+
+async function standaloneQuestion(history: Content[], question: string): Promise<string> {
+  if (!history.length) return question;
+  try {
+    return await generateText({
+      system: REWRITE_SYSTEM_PROMPT,
+      contents: [...history, { role: "user", parts: [{ text: question }] }],
     });
+  } catch {
+    return question;
   }
+}
+
+/** Answers from the library and streams the reply, then its sources. */
+export async function POST(req: Request, ctx: RouteCtx) {
+  const auth = await guard(req, LIMITS.chat);
+  if ("response" in auth) return auth.response;
 
   const { chatId } = await ctx.params;
-  if (!mongoose.Types.ObjectId.isValid(chatId)) {
-    return new Response(JSON.stringify({ error: "Invalid chat id" }), {
-      status: 400,
-      headers: { "Content-Type": "application/json" },
-    });
+  if (!mongoose.Types.ObjectId.isValid(chatId)) return jsonError("Invalid chat id", 400);
+  const body = await req.json().catch(() => null);
+  const question = typeof body?.content === "string" ? body.content.trim() : "";
+  if (!question) return jsonError("Missing content", 400);
+  if (question.length > MAX_QUESTION) {
+    return jsonError(`Please keep questions under ${MAX_QUESTION} characters.`, 400);
   }
+  if (!geminiConfigured()) return jsonError("The assistant is not set up yet.", 503);
 
-  let body: { content?: string };
-  try {
-    body = await req.json();
-  } catch {
-    return new Response(JSON.stringify({ error: "Invalid JSON" }), {
-      status: 400,
-      headers: { "Content-Type": "application/json" },
-    });
-  }
+  const chat = await AgroChat.findOne({ _id: chatId, userId: auth.user.id });
+  if (!chat) return jsonError("Not found", 404);
 
-  const content = typeof body.content === "string" ? body.content.trim() : "";
-  if (!content) {
-    return new Response(JSON.stringify({ error: "Missing content" }), {
-      status: 400,
-      headers: { "Content-Type": "application/json" },
-    });
-  }
+  const history: Content[] = (chat.messages as Msg[])
+    .slice(-HISTORY)
+    .map((m) => ({
+      role: m.role === "assistant" ? "model" : "user",
+      parts: [{ text: m.content }],
+    }));
 
-  await connectDB();
-  const chat = await AgroChat.findOne({ _id: chatId, userId: user.id });
-  if (!chat) {
-    return new Response(JSON.stringify({ error: "Not found" }), {
-      status: 404,
-      headers: { "Content-Type": "application/json" },
-    });
+  if (!chat.messages.length) {
+    chat.title = question.length > 48 ? `${question.slice(0, 48)}…` : question;
   }
-
-  chat.messages.push({
-    role: "user",
-    content,
-    createdAt: new Date(),
-  });
-  if (chat.messages.length === 1) {
-    chat.title =
-      content.slice(0, 48) + (content.length > 48 ? "…" : "");
-  }
+  chat.messages.push({ role: "user", content: question });
   chat.lastMessageAt = new Date();
   await chat.save();
 
-  let genAI;
-  try {
-    genAI = getGeminiClient();
-  } catch (e) {
-    console.error(e);
-    return new Response(
-      JSON.stringify({ error: "Gemini is not configured (GEMINI_API_KEY)." }),
-      { status: 503, headers: { "Content-Type": "application/json" } }
-    );
-  }
-
-  const msgs = chat.messages as Msg[];
-  const lastUser = msgs[msgs.length - 1];
-  if (!lastUser || lastUser.role !== "user") {
-    return new Response(JSON.stringify({ error: "Invalid chat state" }), {
-      status: 500,
-      headers: { "Content-Type": "application/json" },
-    });
-  }
-
-  const history: Content[] = [];
-  for (let i = 0; i < msgs.length - 1; i++) {
-    const m = msgs[i];
-    if (m.role === "user") {
-      history.push({ role: "user", parts: [{ text: m.content }] });
-    } else if (m.role === "assistant") {
-      history.push({ role: "model", parts: [{ text: m.content }] });
-    }
-  }
-
   const encoder = new TextEncoder();
-
   const stream = new ReadableStream({
     async start(controller) {
-      let fullAssistant = "";
+      const send = (event: object) =>
+        controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
       try {
-        const candidates = geminiChatModelCandidates();
-        let emittedAnyToken = false;
-        let lastErr: unknown = null;
+        const hits = await searchLibrary(await standaloneQuestion(history, question));
+        let reply = "";
+        let sources: Source[] = [];
 
-        for (const modelName of candidates) {
-          try {
-            const model = genAI.getGenerativeModel({
-              model: modelName,
-              systemInstruction: AGRO_CHAT_SYSTEM_PROMPT,
-            });
-            const chatSession = model.startChat({ history });
-            const streamResult = await chatSession.sendMessageStream(
-              lastUser.content
-            );
-
-            for await (const chunk of streamResult.stream) {
-              let token = "";
-              try {
-                token = chunk.text();
-              } catch {
-                /* ignore empty / invalid chunk */
-              }
-              if (token) {
-                emittedAnyToken = true;
-                fullAssistant += token;
-                controller.enqueue(
-                  encoder.encode(`data: ${JSON.stringify({ token })}\n\n`)
-                );
-              }
-            }
-            // success on this model
-            lastErr = null;
-            break;
-          } catch (err) {
-            lastErr = err;
-            // If we already started emitting tokens, we cannot safely retry another model.
-            if (emittedAnyToken) break;
+        if (!hits.length) {
+          reply = NO_ANSWER;
+          send({ token: reply });
+        } else {
+          for await (const token of streamText({
+            system: CHAT_SYSTEM_PROMPT,
+            contents: [
+              ...history,
+              {
+                role: "user",
+                parts: [{ text: `${passagesBlock(hits)}\n\nQuestion: ${question}` }],
+              },
+            ],
+          })) {
+            reply += token;
+            send({ token });
           }
+          const all = toSources(hits);
+          reply = cleanCitations(reply, all.length);
+          sources = citedSources(reply, all);
         }
 
-        if (lastErr && !fullAssistant.trim()) {
-          throw lastErr;
-        }
-
-        chat.messages.push({
-          role: "assistant",
-          content: fullAssistant.trim() || "(No response)",
-          createdAt: new Date(),
-        });
+        chat.messages.push({ role: "assistant", content: reply, sources });
         chat.lastMessageAt = new Date();
         await chat.save();
-
-        controller.enqueue(
-          encoder.encode(`data: ${JSON.stringify({ done: true })}\n\n`)
-        );
-        controller.close();
-      } catch (e) {
-        console.error("Gemini stream error:", e);
-        const detail = geminiErrorMessage(e);
-        const hint = geminiExtraUserHint(e);
-        controller.enqueue(
-          encoder.encode(
-            `data: ${JSON.stringify({
-              error: `${detail} — ${hint}`,
-            })}\n\n`
-          )
-        );
+        // The final text replaces the streamed one, so invalid citations disappear.
+        send({ done: true, content: reply, sources });
+      } catch (err) {
+        console.error("[chat]", err);
+        send({ error: geminiErrorMessage(err) });
+      } finally {
         controller.close();
       }
     },
@@ -187,7 +120,6 @@ export async function POST(req: Request, ctx: RouteCtx) {
     headers: {
       "Content-Type": "text/event-stream; charset=utf-8",
       "Cache-Control": "no-cache, no-transform",
-      Connection: "keep-alive",
     },
   });
 }

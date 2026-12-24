@@ -1,85 +1,118 @@
-import { GoogleGenerativeAI } from "@google/generative-ai";
+import { GoogleGenAI, type Content } from "@google/genai";
 
-let client: GoogleGenerativeAI | null = null;
+export const EMBEDDING_MODEL = "gemini-embedding-001";
+const EMBEDDING_SIZE = 768;
+const DEFAULT_MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
 
-/** Short, user-safe text for UI (no API keys). */
-export function geminiErrorMessage(err: unknown): string {
-  if (err instanceof Error) {
-    let msg = err.message.replace(/AIza[\w-]{20,}/gi, "[API_KEY]");
-    const isQuota = /429|quota|Too Many Requests|RESOURCE_EXHAUSTED/i.test(msg);
-    const max = isQuota ? 500 : 220;
-    if (msg.length > max) msg = `${msg.slice(0, max)}…`;
-    return msg;
-  }
-  return "Unknown error calling Gemini.";
+let client: GoogleGenAI | null = null;
+
+export function geminiConfigured(): boolean {
+  return Boolean(process.env.GEMINI_API_KEY?.trim());
 }
 
-/**
- * Context-specific hint (not a code bug — Google account / project limits).
- */
-export function geminiExtraUserHint(err: unknown): string {
-  const raw = err instanceof Error ? err.message : String(err);
-  if (/429|Too Many Requests|exceeded your current quota|RESOURCE_EXHAUSTED|resource has been exhausted/i.test(raw)) {
-    return "This is a Google quota/rate limit, not a wrong API key. Options: wait and retry; enable pay-as-you-go billing for the Gemini API in Google AI Studio / Cloud Console; use a different Google Cloud project and new API key; or shorten chats to use fewer requests. See https://ai.google.dev/gemini-api/docs/rate-limits";
-  }
-  if (/404|not found|is not found for API version/i.test(raw)) {
-    return "Try GEMINI_CHAT_MODEL=gemini-1.5-flash in agro-guard/.env.local and restart npm run dev.";
-  }
-  if (/401|403|API key not valid|invalid.*key/i.test(raw)) {
-    return "Check GEMINI_API_KEY in agro-guard/.env.local (same folder as package.json, not src/) and restart npm run dev.";
-  }
-  return "Check GEMINI_API_KEY, restart npm run dev, and your Google AI Studio usage limits.";
-}
-
-export function getGeminiClient(): GoogleGenerativeAI {
-  const key = process.env.GEMINI_API_KEY;
-  if (!key) {
-    throw new Error("GEMINI_API_KEY is not configured");
-  }
-  if (!client) {
-    client = new GoogleGenerativeAI(key);
-  }
+function gemini(): GoogleGenAI {
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey) throw new Error("GEMINI_API_KEY is not configured");
+  client ??= new GoogleGenAI({ apiKey });
   return client;
 }
 
-/** Chat + streaming (override with GEMINI_CHAT_MODEL). */
-export function geminiChatModel(): string {
-  return process.env.GEMINI_CHAT_MODEL ?? "gemini-2.5-flash";
+/** Models to try in order. GEMINI_MODEL, when set, goes first. */
+function models(): string[] {
+  return [...new Set([process.env.GEMINI_MODEL?.trim() || "", ...DEFAULT_MODELS])].filter(
+    Boolean
+  );
 }
 
-/** Structured JSON treatment generation (override with GEMINI_TREATMENT_MODEL). */
-export function geminiTreatmentModel(): string {
-  return process.env.GEMINI_TREATMENT_MODEL ?? "gemini-2.5-flash";
+function statusOf(err: unknown): number | undefined {
+  return (err as { status?: number } | null)?.status;
 }
 
-function uniqueNonEmpty(values: string[]): string[] {
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const v of values) {
-    const x = v.trim();
-    if (!x || seen.has(x)) continue;
-    seen.add(x);
-    out.push(x);
+/** A message that is safe to show. The full error only goes to the server log. */
+export function geminiErrorMessage(err: unknown): string {
+  return statusOf(err) === 429
+    ? "The AI service has reached its usage limit. Please try again later."
+    : "The AI service did not answer. Please try again.";
+}
+
+type Request = { system: string; contents: Content[]; jsonSchema?: unknown };
+
+function config(req: Request) {
+  return {
+    systemInstruction: req.system,
+    temperature: 0.2,
+    ...(req.jsonSchema
+      ? { responseMimeType: "application/json", responseJsonSchema: req.jsonSchema }
+      : {}),
+  };
+}
+
+/** Full reply as one string. Falls back to the next model on failure. */
+export async function generateText(req: Request): Promise<string> {
+  let lastErr: unknown = new Error("Empty reply");
+  for (const model of models()) {
+    try {
+      const res = await gemini().models.generateContent({
+        model,
+        contents: req.contents,
+        config: config(req),
+      });
+      const text = res.text?.trim();
+      if (text) return text;
+    } catch (err) {
+      console.error(`[gemini] ${model} failed:`, statusOf(err) ?? err);
+      lastErr = err;
+    }
   }
-  return out;
+  throw lastErr;
 }
 
-/** Chat model fallback chain to reduce free-tier quota/model mismatch failures. */
-export function geminiChatModelCandidates(): string[] {
-  return uniqueNonEmpty([
-    process.env.GEMINI_CHAT_MODEL ?? "",
-    process.env.GEMINI_CHAT_FALLBACK_MODEL ?? "",
-    "gemini-2.5-flash",
-    "gemini-1.5-flash",
-  ]);
+/** Reply in pieces. Falls back only while nothing has been sent yet. */
+export async function* streamText(req: Request): AsyncGenerator<string> {
+  let lastErr: unknown = new Error("Empty reply");
+  for (const model of models()) {
+    let sent = false;
+    try {
+      const stream = await gemini().models.generateContentStream({
+        model,
+        contents: req.contents,
+        config: config(req),
+      });
+      for await (const chunk of stream) {
+        if (!chunk.text) continue;
+        sent = true;
+        yield chunk.text;
+      }
+      if (sent) return;
+    } catch (err) {
+      console.error(`[gemini] ${model} failed:`, statusOf(err) ?? err);
+      if (sent) throw err;
+      lastErr = err;
+    }
+  }
+  throw lastErr;
 }
 
-/** Treatment model fallback chain (PDF + modals). */
-export function geminiTreatmentModelCandidates(): string[] {
-  return uniqueNonEmpty([
-    process.env.GEMINI_TREATMENT_MODEL ?? "",
-    process.env.GEMINI_TREATMENT_FALLBACK_MODEL ?? "",
-    "gemini-2.5-flash",
-    "gemini-1.5-flash",
-  ]);
+function normalise(v: number[]): number[] {
+  const length = Math.hypot(...v);
+  if (!length) throw new Error("Empty embedding");
+  return v.map((x) => x / length);
+}
+
+/** Unit-length embeddings, so a dot product is the cosine similarity. */
+export async function embed(
+  texts: string[],
+  kind: "document" | "query"
+): Promise<number[][]> {
+  const res = await gemini().models.embedContent({
+    model: EMBEDDING_MODEL,
+    contents: texts,
+    config: {
+      taskType: kind === "document" ? "RETRIEVAL_DOCUMENT" : "RETRIEVAL_QUERY",
+      outputDimensionality: EMBEDDING_SIZE,
+    },
+  });
+  const vectors = res.embeddings?.map((e) => normalise(e.values ?? [])) ?? [];
+  if (vectors.length !== texts.length) throw new Error("Missing embeddings");
+  return vectors;
 }

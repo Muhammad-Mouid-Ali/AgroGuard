@@ -2,14 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { X, Loader2, Leaf } from "lucide-react";
-
-export type TreatmentPayload = {
-  label: string;
-  description: string;
-  safestOption: string;
-  moderateOption: string;
-  strongerOption: string;
-};
+import type { PestTreatment } from "@/app/api/ai/pests-treatments/route";
+import SourceList from "@/components/common/SourceList";
+import { speciesInfo } from "@/lib/species";
 
 type Props = {
   open: boolean;
@@ -27,7 +22,7 @@ export default function TreatmentModal({
 }: Props) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [data, setData] = useState<TreatmentPayload | null>(null);
+  const [data, setData] = useState<PestTreatment | null>(null);
 
   useEffect(() => {
     if (!open || !pestLabel) {
@@ -68,7 +63,7 @@ export default function TreatmentModal({
           setError(json.error || "Could not load treatments.");
           return;
         }
-        const row = json.results?.[0] as TreatmentPayload | undefined;
+        const row = json.results?.[0] as PestTreatment | undefined;
         if (!row) {
           setError("No treatment data returned.");
           return;
@@ -120,7 +115,7 @@ export default function TreatmentModal({
             <p className="text-xs font-semibold text-secondary uppercase tracking-wide">
               Detected pest
             </p>
-            <p className="text-xl font-extrabold text-primary">{pestLabel}</p>
+            <p className="text-xl font-extrabold text-primary">{speciesInfo(pestLabel).name}</p>
             <p className="text-sm text-secondary mt-1">
               Model confidence:{" "}
               <span className="font-semibold text-primary">
@@ -132,7 +127,7 @@ export default function TreatmentModal({
           {loading && (
             <div className="flex flex-col items-center justify-center py-12 gap-3 text-secondary">
               <Loader2 className="w-10 h-10 animate-spin text-tertiary" />
-              <p className="text-sm">Generating safe treatment guidance…</p>
+              <p className="text-sm">Searching the document library…</p>
             </div>
           )}
 
@@ -148,24 +143,31 @@ export default function TreatmentModal({
                 <h3 className="font-bold text-green-800 mb-1">Overview</h3>
                 <p>{data.description}</p>
               </section>
-              <section className="rounded-xl bg-emerald-50 border border-emerald-200 p-4">
+              {data.safestOption && (
+                <section className="rounded-xl bg-emerald-50 border border-emerald-200 p-4">
                 <h3 className="font-bold text-emerald-900 mb-2">
                   1. Safest option (preferred)
                 </h3>
                 <p className="text-emerald-900/90">{data.safestOption}</p>
               </section>
-              <section className="rounded-xl bg-amber-50 border border-amber-200 p-4">
+              )}
+              {data.moderateOption && (
+                <section className="rounded-xl bg-amber-50 border border-amber-200 p-4">
                 <h3 className="font-bold text-amber-900 mb-2">
                   2. Moderate alternative
                 </h3>
                 <p className="text-amber-900/90">{data.moderateOption}</p>
               </section>
-              <section className="rounded-xl bg-orange-50 border border-orange-200 p-4">
+              )}
+              {data.strongerOption && (
+                <section className="rounded-xl bg-orange-50 border border-orange-200 p-4">
                 <h3 className="font-bold text-orange-900 mb-2">
                   3. Stronger option (only if needed)
                 </h3>
                 <p className="text-orange-900/90">{data.strongerOption}</p>
               </section>
+              )}
+              <SourceList sources={data.sources} />
               <p className="text-xs text-secondary">
                 Always follow label directions, local regulations, and consult an
                 agronomist for severe infestations.

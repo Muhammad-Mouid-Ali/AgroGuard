@@ -4,7 +4,9 @@ import { useCallback, useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import SourceList from "@/components/common/SourceList";
 import { useAuth } from "@/contexts/AuthContext";
+import type { Source } from "@/lib/rag/answer";
 import {
   Loader2,
   MessageSquarePlus,
@@ -25,12 +27,15 @@ type ChatMessage = {
   role: "user" | "assistant" | "system";
   content: string;
   createdAt?: string;
+  sources?: Source[];
 };
+
+type DoneEvent = { content?: string; sources?: Source[] };
 
 function parseSseBuffer(
   buffer: string,
   onToken: (t: string) => void,
-  onDone: () => void,
+  onDone: (e: DoneEvent) => void,
   onError: (msg: string) => void
 ): string {
   const lines = buffer.split("\n");
@@ -44,10 +49,10 @@ function parseSseBuffer(
         token?: string;
         done?: boolean;
         error?: string;
-      };
+      } & DoneEvent;
       if (j.error) onError(j.error);
       if (typeof j.token === "string" && j.token) onToken(j.token);
-      if (j.done) onDone();
+      if (j.done) onDone(j);
     } catch {
       /* ignore partial */
     }
@@ -167,10 +172,11 @@ export default function AgroChatApp() {
         setTitle(c.title);
         setMessages(
           (c.messages ?? []).map(
-            (m: { role: string; content: string; createdAt?: string }) => ({
-              role: m.role as ChatMessage["role"],
+            (m: ChatMessage) => ({
+              role: m.role,
               content: m.content,
               createdAt: m.createdAt,
+              sources: m.sources,
             })
           )
         );
@@ -273,7 +279,13 @@ export default function AgroChatApp() {
               return next;
             });
           },
-          () => {},
+          (e) => {
+            if (e.content) assembled = e.content;
+            setMessages((prev) => {
+              const last = prev[prev.length - 1];
+              return [...prev.slice(0, -1), { ...last, content: assembled, sources: e.sources }];
+            });
+          },
           (msg) => toast.error(msg)
         );
       }
@@ -291,7 +303,13 @@ export default function AgroChatApp() {
               return next;
             });
           },
-          () => {},
+          (e) => {
+            if (e.content) assembled = e.content;
+            setMessages((prev) => {
+              const last = prev[prev.length - 1];
+              return [...prev.slice(0, -1), { ...last, content: assembled, sources: e.sources }];
+            });
+          },
           (msg) => toast.error(msg)
         );
       }
@@ -311,7 +329,7 @@ export default function AgroChatApp() {
     } catch (e) {
       console.error(e);
       toast.error(
-        e instanceof Error ? e.message : "Message failed. Set GEMINI_API_KEY in .env.local."
+        e instanceof Error ? e.message : "Message failed. Please try again."
       );
       setMessages((prev) => {
         const next = [...prev];
@@ -438,8 +456,8 @@ export default function AgroChatApp() {
               </h2>
               <p className="text-secondary leading-relaxed mb-8">
                 Ask about pests, fertilizers, crop diseases, safe treatments, and
-                soil health. We prioritize eco-friendly, practical advice for
-                farmers.
+                soil health. Answers come from a library of trusted documents and
+                show their sources. When the library has no answer, the assistant says so.
               </p>
               <button
                 type="button"
@@ -477,6 +495,7 @@ export default function AgroChatApp() {
                         {m.content}
                       </p>
                     )}
+                    <SourceList sources={m.sources} />
                     {m.createdAt && (
                       <p
                         className={`text-[10px] mt-2 ${

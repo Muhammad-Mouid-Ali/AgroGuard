@@ -4,6 +4,10 @@ import { useCallback, useState } from "react";
 import Link from "next/link";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import RequireAuth from "@/components/auth/RequireAuth";
+import SourceList from "@/components/common/SourceList";
+import { useAuth } from "@/contexts/AuthContext";
+import type { Source } from "@/lib/rag/answer";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import { Leaf, Lightbulb, Loader2, Upload } from "lucide-react";
@@ -28,6 +32,16 @@ function formatProb(p: number | undefined) {
 }
 
 export default function CropDiseasePage() {
+  return (
+    <RequireAuth>
+      <CropDisease />
+    </RequireAuth>
+  );
+}
+
+function CropDisease() {
+  const { token } = useAuth();
+  const [sources, setSources] = useState<Source[]>([]);
   const [file, setFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -58,28 +72,22 @@ export default function CropDiseasePage() {
     try {
       const res = await fetch("/api/ai/crop-disease-solutions", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({ crops, diseases }),
       });
-      const json: { markdown?: string; error?: string; hint?: string } =
-        await res.json();
+      const json: { markdown?: string; sources?: Source[]; error?: string } = await res.json();
       if (!res.ok) {
-        const msg =
-          typeof json.error === "string" ? json.error : "Could not load advice.";
-        const hint =
-          typeof json.hint === "string" && json.hint.length > 0
-            ? ` ${json.hint}`
-            : "";
-        setSolutionError(`${msg}${hint}`);
+        setSolutionError(json.error ?? "Could not load advice.");
         return;
       }
       setSolutionMd(json.markdown ?? "");
+      setSources(json.sources ?? []);
     } catch {
       setSolutionError("Network error while loading treatment advice.");
     } finally {
       setSolutionLoading(false);
     }
-  }, []);
+  }, [token]);
 
   const onFile = useCallback((f: File | null) => {
     setError(null);
@@ -111,6 +119,7 @@ export default function CropDiseasePage() {
       fd.set("file", file);
       const res = await fetch("/api/crop-health", {
         method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
         body: fd,
       });
       const data = await res.json();
@@ -148,8 +157,8 @@ export default function CropDiseasePage() {
             Crop disease detection
           </h1>
           <p className="text-secondary text-lg max-w-2xl leading-relaxed">
-            Upload a clear photo of a leaf or plant. We use Kindwise crop.health to suggest
-            likely crops and diseases from your image.
+            Upload a clear photo of a leaf or plant. Your photo is sent to Kindwise crop.health,
+            an outside service, which suggests likely crops and diseases.
           </p>
           <div className="h-1.5 w-52 bg-gradient-to-r from-tertiary to-secondary rounded-full mt-5" />
 
@@ -281,7 +290,7 @@ export default function CropDiseasePage() {
                     Treatment and management advice
                   </h2>
                   <p className="text-secondary text-sm">
-                    All about the crop and disease, and how to treat them.
+                    Written from the document library, with sources.
                   </p>
                 </div>
               </div>
@@ -311,6 +320,7 @@ export default function CropDiseasePage() {
                   <ReactMarkdown remarkPlugins={[remarkGfm]}>
                     {solutionMd}
                   </ReactMarkdown>
+                  <SourceList sources={sources} />
                 </div>
               )}
             </div>
