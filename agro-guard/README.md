@@ -1,13 +1,17 @@
 # AgroGuard app
 
-Finds crop pests in photos, videos and live camera views, and answers farming questions from
-a library of trusted documents.
+Finds crop pests in photos, videos and live camera views, answers farming questions from a
+library of trusted documents, and keeps a record of which treatments worked.
 
-**[Try the live demo](https://agro-guard-eight.vercel.app)**. Choose "Try it without an account" on the home page.
+**[Try the live demo](https://agro-guard-eight.vercel.app)**. It needs no account, and has sample photos to try.
 
-![A photo of a cotton jassid marked "Not sure: Leafhopper? 48%"](docs/detection.jpg)
+![The home page, with a cutworm marked by the pest model](docs/home.jpg)
 
-*The jassid is a leafhopper, so the guess is right, but at 48% the app says it is not sure.
+*Photo: J. Porter, from the Plantwise cutworm factsheet, CC BY-SA 4.0.*
+
+![A photo of a cotton jassid marked "Not sure: Leafhopper? 47%"](docs/detection.jpg)
+
+*The jassid is a leafhopper, so the guess is right, but at 47% the app says it is not sure.
 Photo: Surender Dalal, CC BY, from the Plantwise cotton jassid factsheet.*
 
 ![An answer about cotton jassids that cites the Plantwise factsheet it came from](docs/assistant.jpg)
@@ -15,13 +19,18 @@ Photo: Surender Dalal, CC BY, from the Plantwise cotton jassid factsheet.*
 ## What it does
 
 - **Pest detection.** A YOLOv8 nano model with 102 pest classes runs in the browser through
-  ONNX Runtime. Pictures are not uploaded. Scores below 50% are shown as "not sure" and raise
+  ONNX Runtime. Pictures are not uploaded, and no account is needed. Scores below 50% are shown as "not sure" and raise
   no alert.
 - **Farming assistant.** Each question is matched against the document library by meaning and
   by exact words. Gemini then answers from the passages found and cites them. If no passage is
   close enough, the assistant says it does not know, and Gemini is not asked for an answer.
 - **Treatment advice.** Written from the same library, with sources, gentlest option first.
-  Helpful insects get no treatment advice.
+  Helpful insects get no treatment advice. Advice for a pest is written once and reused until
+  the library changes, for at most two weeks.
+- **Field records.** Save a find, note what you tried, and later whether it helped. The app then
+  shows how often each kind of treatment worked for you.
+- **Library.** All 108 factsheets can be searched and read in the app. The numbers in an answer
+  link to them.
 - **Sound detection.** Recognises 12 insects. It needs the Python server in
   `src/model-backend` and the weights file `BestAudioModel.pth`, which is not in this
   repository.
@@ -62,8 +71,21 @@ The app runs on the free plans of Vercel and MongoDB Atlas.
 Sound detection and the crop disease check stay hidden until `MODEL_BACKEND_URL` and
 `CROP_HEALTH_API_KEY` are set.
 
-Visitors can open the app without an account. Guest accounts are separate from each other and
-are deleted after a day, and all guests together share a daily limit on the AI features.
+Checking a photo needs no session at all. The first question, saved find or request for advice
+opens a guest session. Guests are separate from each other and share a daily limit on the AI
+features. A guest and everything they saved are deleted after a day, unless they create an
+account, which keeps it.
+
+## How it is built
+
+- **Next.js 16, React 19 and Tailwind CSS**, with the API in the same app and MongoDB for storage.
+- **Sessions** are signed tokens in a cookie that scripts cannot read.
+- **The pest model** runs in a web worker. The site sends the headers that let it use several
+  threads: on one test machine a photo took about 1.1 seconds with two threads and 1.9 with one.
+  iPhones and iPads use one thread.
+- **A content security policy** limits pages to the site's own files.
+- **Text you save** is checked field by field on the server, and each query is limited to the
+  signed-in user.
 
 ## The document library
 
@@ -138,5 +160,8 @@ cd src/model-backend && pip install pytest httpx soundfile && python -m pytest
   Two of the six were diseased fruit or leaves with no insect. Treat its answers as a hint.
 - The image model knows pests only. It has no class for helpful insects, so it can label a
   ladybird or a bee as a pest.
+- The sample photos were picked because the model does something useful with them. They say
+  nothing about how accurate it is.
+- The treatment results in field records are one person's notes, not a trial.
 - The 50% limit for "not sure" was chosen by hand and is not calibrated.
-- Weather on the dashboard is for Lahore unless another location is set.
+- The weather is for Lahore unless the visitor shares their location or another default is set.
