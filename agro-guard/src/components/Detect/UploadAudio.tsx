@@ -1,26 +1,27 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { AudioLines, PlayCircle, UploadCloud } from "lucide-react";
 import toast from "react-hot-toast";
-import { SERVER_BASE } from "@/lib/api-config";
+import { useAuth } from "@/contexts/AuthContext";
+import { addLog, recordDetections, resetDetections, type Detection } from "@/lib/detections";
+import { speciesInfo, SURE_SCORE } from "@/lib/species";
 
 type AudioDetection = {
   label: string;
   count: number;
   confidence: number;
-  adjustedConfidence?: number;
 };
 
-export default function UploadAudioPage() {
+/** Insect detection from a sound recording, on the Python model server. */
+export default function UploadAudio() {
+  const { token } = useAuth();
   const [fileObj, setFileObj] = useState<File | null>(null);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const [chunksProcessed, setChunksProcessed] = useState(0);
   const [detections, setDetections] = useState<AudioDetection[]>([]);
-
-  const top = useMemo(() => detections[0] ?? null, [detections]);
 
   const resetAll = () => {
     if (audioUrl) URL.revokeObjectURL(audioUrl);
@@ -37,34 +38,39 @@ export default function UploadAudioPage() {
       return;
     }
     setRunning(true);
-    setStatus("Uploading audio and running pest model...");
+    setStatus("Listening to the recording…");
     try {
       const form = new FormData();
       form.append("file", fileObj);
-      const res = await fetch(`${SERVER_BASE}/detect-audio`, {
+      const res = await fetch("/api/detect-audio", {
         method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
         body: form,
       });
       const data = (await res.json().catch(() => ({}))) as {
         status?: string;
         chunksProcessed?: number;
         detections?: AudioDetection[];
-        message?: string;
+        windows?: { start: number; detections: Detection[] }[];
         error?: string;
       };
       if (!res.ok) {
-        throw new Error(data.message || data.error || `HTTP ${res.status}`);
+        throw new Error(data.error || `HTTP ${res.status}`);
       }
       setChunksProcessed(Number(data.chunksProcessed ?? 0));
       setDetections(Array.isArray(data.detections) ? data.detections : []);
-      setStatus("Detection complete. Dashboard advisory/summary/logs are updated.");
-      toast.success("Audio detection completed");
+      resetDetections();
+      addLog("Sound detection started");
+      for (const w of data.windows ?? []) {
+        recordDetections(`At ${w.start.toFixed(1)} s`, w.detections);
+      }
+      setStatus(null);
     } catch (e) {
       console.error(e);
       const msg =
         e instanceof Error
           ? e.message
-          : "Audio detection failed. Check FastAPI logs and data.pkl.";
+          : "Sound detection failed.";
       setStatus(msg);
       toast.error(msg);
     } finally {
@@ -79,9 +85,7 @@ export default function UploadAudioPage() {
           Upload audio
         </h2>
         <p className="text-secondary mt-1 text-sm md:text-base leading-relaxed">
-          Upload an audio clip. The model uses 2.5s spectrogram windows, starting a new
-          patch every 2 seconds (overlapping). Logs and dashboard update like video
-          monitoring.
+          Upload a recording of up to 4 MB. The model listens in 2.5 second windows and knows 12 insects. It was trained on clean recordings, so expect mistakes with field noise.
         </p>
       </div>
 
@@ -149,40 +153,38 @@ export default function UploadAudioPage() {
       {(chunksProcessed > 0 || detections.length > 0) && (
         <div className="bg-white rounded-2xl border border-tertiary/25 p-5 shadow-sm">
           <p className="text-sm text-secondary mb-3">
-            Chunks processed:{" "}
+            Windows analysed:{" "}
             <span className="font-semibold text-primary">{chunksProcessed}</span>
           </p>
-          {top ? (
-            <p className="text-sm text-primary mb-1">
-              Top detection (raw):{" "}
-              <span className="font-semibold">{top.label}</span> (
-              {Math.round(top.confidence * 100)}%)
-            </p>
-          ) : (
-            <p className="text-sm text-secondary mb-1">No confident pest class detected.</p>
-          )}
-          {top && typeof top.adjustedConfidence === "number" && (
-            <p className="text-xs text-secondary mb-4">
-            </p>
+          {detections.length === 0 && (
+            <p className="text-sm text-secondary">No insect recognised.</p>
           )}
           <div className="overflow-x-auto">
             <table className="min-w-full text-sm">
               <thead>
                 <tr className="text-left border-b border-tertiary/20">
-                  <th className="py-2 pr-4">Pest</th>
-                  <th className="py-2 pr-4">Count</th>
-                  <th className="py-2 pr-4">Confidence score</th>
+                  <th className="py-2 pr-4">Insect</th>
+                  <th className="py-2 pr-4">Result</th>
+                  <th className="py-2 pr-4">Windows</th>
+                  <th className="py-2 pr-4">Highest score</th>
                 </tr>
               </thead>
               <tbody>
                 {detections.map((d) => (
                   <tr key={d.label} className="border-b border-tertiary/10">
-                    <td className="py-2 pr-4 text-primary">{d.label}</td>
+                    <td className="py-2 pr-4 text-primary">
+                      {speciesInfo(d.label).name} <em>({d.label})</em>
+                    </td>
+                    <td className="py-2 pr-4 text-primary">
+                      {d.confidence < SURE_SCORE
+                        ? "Not sure"
+                        : speciesInfo(d.label).role === "helpful"
+                          ? "Helpful"
+                          : "Pest"}
+                    </td>
                     <td className="py-2 pr-4 text-primary">{d.count}</td>
                     <td className="py-2 pr-4 text-primary">
-                      {typeof d.adjustedConfidence === "number"
-                        ? `${Math.round(d.adjustedConfidence * 100)}%`
-                        : `${Math.round(d.confidence * 100)}%`}
+                      {`${Math.round(d.confidence * 100)}%`}
                     </td>
                   </tr>
                 ))}

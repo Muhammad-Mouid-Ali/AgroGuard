@@ -1,14 +1,12 @@
 "use client";
 
-import MonitoringBox from "@/components/DashBoard/MonitoringBox";
 import PestAdvisory from "@/components/DashBoard/PestAdvisory";
 import DailySummary from "@/components/DashBoard/DailySummary";
 import PestTrends from "@/components/DashBoard/PestTrends";
 import EnvironmentConditions from "@/components/DashBoard/EnviormentConditions";
-import UploadVideoPage from "@/components/VideoInputs/upload/page";
-import UploadAudioPage from "@/components/AudioInputs/upload/page";
-import Webcam from "@/components/VideoInputs/webcam/page";
-import Mobile from "@/components/VideoInputs/MobileCamera/page";
+import CameraDetection from "@/components/Detect/CameraDetection";
+import UploadAudio from "@/components/Detect/UploadAudio";
+import UploadMedia from "@/components/Detect/UploadMedia";
 import SystemLogs from "@/components/DashBoard/SystemLogs";
 import Footer from "@/components/Footer";
 import Header from "@/components/Header";
@@ -20,27 +18,9 @@ import {
   LayoutDashboard,
   MessageCircle,
 } from "lucide-react";
-import { Suspense, useEffect, useRef } from "react";
+import { Suspense } from "react";
 import RequireAuth from "@/components/auth/RequireAuth";
 import Spinner from "@/components/common/spinner";
-import { SERVER_BASE } from "@/lib/api-config";
-
-declare global {
-  interface Window {
-    __agroDailySummaryState?: {
-      totalDetections: number;
-      highestConfidence: number;
-      detectedPests: string[];
-      detectionStats?: Array<{
-        label: string;
-        maxConfidence: number;
-        count: number;
-      }>;
-    };
-  }
-}
-
-
 
 export default function DashboardPage() {
   return (
@@ -62,31 +42,6 @@ export default function DashboardPage() {
 function DashboardContent() {
   const params = useSearchParams();
   const method = params.get("method");
-  /** One-shot per mount: clear before children read window snapshot (any navigation into /dashboard). */
-  const clearedOnMountRef = useRef(false);
-
-  if (typeof window !== "undefined") {
-    if (!clearedOnMountRef.current) {
-      clearedOnMountRef.current = true;
-      window.__agroDailySummaryState = {
-        totalDetections: 0,
-        highestConfidence: 0,
-        detectedPests: [],
-        detectionStats: [],
-      };
-    }
-  }
-
-  useEffect(() => {
-    queueMicrotask(() => {
-      window.dispatchEvent(new CustomEvent("agro-dashboard-clear-detections"));
-    });
-    fetch(`${SERVER_BASE}/reset-pest`).catch(() => {});
-    return () => {
-      clearedOnMountRef.current = false;
-    };
-  }, []);
-
   return (
     <>
       <Header />
@@ -116,7 +71,7 @@ function DashboardContent() {
             </div>
 
             <p className="text-secondary text-lg mt-2">
-              Monitor, analyze, and manage your agricultural intelligence system
+              Find pests in photos, videos and sound recordings
             </p>
 
             <div className="h-1.5 w-40 bg-gradient-to-r from-tertiary to-secondary rounded-full mt-4" />
@@ -138,17 +93,13 @@ function DashboardContent() {
                   </h2>
                 </div>
 
-                {/* Render based on query param */}
-                {method === "mobile" ? (
-                  <Mobile />
-                ) : method === "upload" ? (
-                  <UploadVideoPage />
-                ) : method === "webcam" ? (
-                  <Webcam />
-                ) : method === "audio" ? (
-                  <UploadAudioPage />
+                {/* Input chosen on the monitoring page */}
+                {method === "audio" ? (
+                  <UploadAudio />
+                ) : method === "camera" ? (
+                  <CameraDetection />
                 ) : (
-                  <MonitoringBox />
+                  <UploadMedia />
                 )}
               </div>
             </div>
@@ -159,7 +110,7 @@ function DashboardContent() {
                 <div className="flex items-center gap-3 mb-6">
                   <ActivitySquare size={26} className="text-secondary" />
                   <h2 className="text-2xl font-bold text-primary">
-                    System Logs
+                    Detection log
                   </h2>
                 </div>
 

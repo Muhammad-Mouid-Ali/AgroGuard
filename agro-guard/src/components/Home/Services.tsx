@@ -30,26 +30,26 @@ export default function Services() {
 
   const services = [
     {
-      title: "Crop Disease Detection",
-      description: "Advanced AI-powered analysis to identify and diagnose crop diseases early, helping you take preventive action before it spreads.",
+      title: "Pest Detection",
+      description:
+        "Finds 102 kinds of crop pest in a photo, a video or a live camera view. It runs in your browser, so nothing is uploaded.",
+      image: "https://images.unsplash.com/photo-1416879595882-3373a0480b5b?w=800&q=80",
+      href: "/video-monitoring",
+    },
+    {
+      title: "Farming Assistant",
+      description:
+        "Answers questions from a library of trusted documents and shows its sources. It says so when it has no answer.",
+      image: "https://images.unsplash.com/photo-1574943320219-553eb213f72d?w=800&q=80",
+      href: "/chat",
+    },
+    {
+      title: "Crop Disease Check",
+      description:
+        "Suggests likely diseases from a leaf photo, using the outside service Kindwise crop.health.",
       image: "https://images.unsplash.com/photo-1625246333195-78d9c38ad449?w=800&q=80",
-      href: "/crop-disease" as const,
+      href: "/crop-disease",
     },
-    {
-      title: "Soil Health Monitoring",
-      description: "Comprehensive soil analysis and health monitoring to optimize crop yields and maintain sustainable farming practices.",
-      image: "https://images.unsplash.com/photo-1574943320219-553eb213f72d?w=800&q=80"
-    },
-    {
-      title: "Pest Management",
-      description: "Smart pest detection and management solutions to protect your crops while minimizing chemical usage.",
-      image: "https://images.unsplash.com/photo-1416879595882-3373a0480b5b?w=800&q=80"
-    },
-    {
-      title: "Weather Analytics",
-      description: "Real-time weather forecasting and climate analytics to help you make informed farming decisions.",
-      image: "https://images.unsplash.com/photo-1601134467661-3d775b999c8b?w=800&q=80"
-    }
   ];
 
   return (
@@ -70,7 +70,7 @@ export default function Services() {
               Our Services
             </h2>
             <p className="text-lg text-secondary leading-relaxed mb-8">
-              Comprehensive agricultural solutions powered by cutting-edge technology to help farmers maximize yields and protect their crops.
+              Spot pests early and find out what to do about them.
             </p>
             <div className="h-1 w-20 bg-gradient-to-r from-tertiary to-secondary rounded-full" />
           </div>

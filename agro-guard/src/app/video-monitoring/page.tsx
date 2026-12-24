@@ -3,7 +3,7 @@
 import Link from "next/link";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
-import { Upload, Smartphone, Webcam, AudioLines } from "lucide-react";
+import { Upload, Webcam, AudioLines } from "lucide-react";
 import RequireAuth from "@/components/auth/RequireAuth";
 
 export default function VideoMonitoringPage() {
@@ -21,13 +21,13 @@ export default function VideoMonitoringPage() {
             </h1>
 
             <p className="text-secondary text-lg md:text-xl max-w-2xl leading-relaxed">
-              Choose how you want to monitor pests (video or audio)
+              Choose how you want to monitor pests (photo, video, camera or sound)
             </p>
 
             <div className="h-1.5 w-52 bg-gradient-to-r from-tertiary to-secondary rounded-full mt-5" />
 
             {/* Options Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-8 md:gap-10 mt-12 md:mt-14">
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-8 md:gap-10 mt-12 md:mt-14">
               {/* Upload Video Card */}
               <Link
                 href="/dashboard?method=upload"
@@ -40,12 +40,11 @@ export default function VideoMonitoringPage() {
                   </div>
 
                   <h2 className="text-2xl font-bold text-primary group-hover:text-secondary transition-all">
-                    Upload Video
+                    Photo or video
                   </h2>
 
                   <p className="text-secondary/80 text-sm leading-relaxed">
-                    Upload a pre-recorded video from your device and let AgroGuard
-                    detect pests automatically.
+                    Choose a photo or video from your device. The model runs in your browser.
                   </p>
 
                   <span className="text-tertiary font-semibold mt-2 group-hover:text-secondary transition-colors">
@@ -66,39 +65,11 @@ export default function VideoMonitoringPage() {
                   </div>
 
                   <h2 className="text-2xl font-bold text-primary group-hover:text-secondary transition-all">
-                    Upload Audio
+                    Sound recording
                   </h2>
 
                   <p className="text-secondary/80 text-sm leading-relaxed">
-                    Upload an audio recording and run pest detection with your
-                    audio model (`data.pkl`). Logs, advisory, and reports update
-                    the same way as video monitoring.
-                  </p>
-
-                  <span className="text-tertiary font-semibold mt-2 group-hover:text-secondary transition-colors">
-                    Select →
-                  </span>
-                </div>
-              </Link>
-
-              {/* Mobile Camera */}
-              <Link
-                href="/dashboard?method=mobile"
-                className="group bg-white rounded-3xl shadow-lg p-8 border border-tertiary/30
-              hover:shadow-2xl hover:scale-[1.02] hover:border-tertiary transition-all duration-300 ease-out"
-              >
-                <div className="flex flex-col gap-5">
-                  <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-secondary to-tertiary shadow-md flex items-center justify-center">
-                    <Smartphone className="text-white" size={32} />
-                  </div>
-
-                  <h2 className="text-2xl font-bold text-primary group-hover:text-secondary transition-all">
-                    Mobile Camera
-                  </h2>
-
-                  <p className="text-secondary/80 text-sm leading-relaxed">
-                    Use your smartphone as a wireless IP camera and stream
-                    real-time video into AgroGuard.
+                    Upload a recording and let the sound model listen for 12 insects.
                   </p>
 
                   <span className="text-tertiary font-semibold mt-2 group-hover:text-secondary transition-colors">
@@ -109,7 +80,7 @@ export default function VideoMonitoringPage() {
 
               {/* Webcam / USB */}
               <Link
-                href="/dashboard?method=webcam"
+                href="/dashboard?method=camera"
                 className="group bg-white rounded-3xl shadow-lg p-8 border border-tertiary/30
               hover:shadow-2xl hover:scale-[1.02] hover:border-tertiary transition-all duration-300 ease-out"
               >
@@ -119,12 +90,11 @@ export default function VideoMonitoringPage() {
                   </div>
 
                   <h2 className="text-2xl font-bold text-primary group-hover:text-secondary transition-all">
-                    Laptop / USB Camera
+                    Live camera
                   </h2>
 
                   <p className="text-secondary/80 text-sm leading-relaxed">
-                    Use your computer’s webcam or a connected USB camera for live
-                    pest monitoring.
+                    Point your phone or laptop camera at a plant to look for pests live.
                   </p>
 
                   <span className="text-tertiary font-semibold mt-2 group-hover:text-secondary transition-colors">

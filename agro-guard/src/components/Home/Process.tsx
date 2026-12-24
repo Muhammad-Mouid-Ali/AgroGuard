@@ -26,30 +26,30 @@ export default function Process() {
   const processSteps = [
     {
       icon: Camera,
-      title: "Camera Detection",
+      title: "Take a picture",
       description:
-        "AI-powered field cameras continuously scan and capture high-resolution crop images 24/7.",
+        "Use a photo, a video or your phone camera on the plant.",
       color: "from-secondary to-tertiary",
     },
     {
       icon: BarChart3,
-      title: "Log Analysis",
+      title: "Check it",
       description:
-        "Machine-learning algorithms analyze visual patterns and match them against disease datasets.",
+        "The model marks each pest and gives a score. Low scores are shown as not sure.",
       color: "from-primary to-secondary",
     },
     {
       icon: AlertTriangle,
-      title: "Generate Alert",
+      title: "Get an alert",
       description:
-        "Instant alerts delivered to your app with location tracking and severity indicators.",
+        "A sure pest raises an alert on your dashboard. Helpful insects do not.",
       color: "from-tertiary to-primary",
     },
     {
       icon: Lightbulb,
-      title: "Smart Solution",
+      title: "Decide what to do",
       description:
-        "AgroGuard suggests actionable treatments, dosage, and timing—customized for your crop.",
+        "See treatment options from trusted documents, gentlest first, with sources.",
       color: "from-primary to-quaternary",
     },
   ];
@@ -137,9 +137,7 @@ export default function Process() {
             </h2>
 
             <p className="text-lg text-secondary/90 leading-relaxed mb-8">
-              Powered by advanced AI and continuous data monitoring, our process
-              ensures precision and fast decision-making before crop issues
-              escalate.
+              From a picture to a sourced answer in four steps.
             </p>
 
             <div className="h-1.5 w-24 bg-gradient-to-r from-tertiary to-primary rounded-full mb-6" />

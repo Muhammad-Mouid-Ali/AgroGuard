@@ -3,18 +3,14 @@
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import RequireAuth from "@/components/auth/RequireAuth";
-import { SERVER_BASE } from "@/lib/api-config";
-
-type DetectionMax = {
-  label: string;
-  maxConfidence: number; // 0..1
-  count: number;
-};
+import type { PestTreatment } from "@/app/api/ai/pests-treatments/route";
+import { useDetections } from "@/lib/detections";
+import { speciesInfo } from "@/lib/species";
 
 function rankColorClass(rank: number) {
   // rank: 0 (highest) -> more intense red, then lighter
@@ -38,25 +34,9 @@ function ensurePdfSpace(doc: jsPDF, y: number, needed: number): number {
   return y;
 }
 
-type TreatmentBlock = {
-  label: string;
-  description: string;
-  safestOption: string;
-  moderateOption: string;
-  strongerOption: string;
-  rawText?: string;
-};
-
 type TreatmentsApiResponse = {
-  results?: TreatmentBlock[];
-  degraded?: boolean;
-  warning?: string;
+  results?: PestTreatment[];
   failedLabels?: string[];
-  meta?: {
-    modelUsed?: string;
-    fallbackCount?: number;
-    totalRequested?: number;
-  };
   error?: string;
 };
 
@@ -66,21 +46,8 @@ function normLabel(s: string): string {
 
 function DetailedReportContent() {
   const router = useRouter();
-  const initialFromDashboard =
-    typeof window !== "undefined"
-      ? window.__agroDailySummaryState?.detectionStats ?? []
-      : [];
-
-  const mapRef = useRef<Map<string, { maxConfidence: number; count: number }>>(
-    new Map(
-      initialFromDashboard.map((x) => [
-        x.label,
-        { maxConfidence: x.maxConfidence, count: x.count },
-      ])
-    )
-  );
-  const [items, setItems] = useState<DetectionMax[]>([]);
-  const [highestConfidence, setHighestConfidence] = useState(0);
+  const { stats: items } = useDetections();
+  const highestConfidence = items[0]?.maxConfidence ?? 0;
   const [pdfGenerating, setPdfGenerating] = useState(false);
   const pdfRequestSeq = useRef(0);
 
@@ -89,116 +56,6 @@ function DetailedReportContent() {
     () => items.reduce((sum, item) => sum + item.count, 0),
     [items]
   );
-
-  useEffect(() => {
-    // Seed UI immediately from dashboard cache (works after video completes).
-    const seeded = Array.from(mapRef.current.entries()).map(([label, data]) => ({
-      label,
-      maxConfidence: data.maxConfidence,
-      count: data.count,
-    }));
-    seeded.sort((a, b) => b.maxConfidence - a.maxConfidence || b.count - a.count);
-    setItems(seeded);
-    setHighestConfidence(
-      seeded.reduce((m, x) => (x.maxConfidence > m ? x.maxConfidence : m), 0)
-    );
-  }, []);
-
-  useEffect(() => {
-    const url = `${SERVER_BASE}/stream-logs`;
-    let es: EventSource | null = null;
-    let retryDelay = 1000;
-
-    const resetForNewVideo = () => {
-      mapRef.current = new Map();
-      setItems([]);
-      setHighestConfidence(0);
-    };
-
-    const parseFrameLog = (line: string) => {
-      // INFO:AGROGUARD:Frame 12   | pestA: 0.45 | pestB: 0.62
-      const marker = "|";
-      if (!line.includes("INFO:AGROGUARD:Frame") || !line.includes(marker)) return;
-
-      const detectionPart = line.split(marker).slice(1).join("|");
-      if (!detectionPart.trim()) return;
-
-      const entries = detectionPart
-        .split("|")
-        .map((p) => p.trim())
-        .filter(Boolean);
-
-      let frameTop = 0;
-      let changed = false;
-
-      for (const entry of entries) {
-        const [labelRaw, confRaw] = entry.split(":");
-        if (!labelRaw || !confRaw) continue;
-
-        const label = labelRaw.trim();
-        const confidence = Number(confRaw.trim());
-        if (!Number.isFinite(confidence)) continue;
-
-        if (confidence > frameTop) frameTop = confidence;
-
-        const prev = mapRef.current.get(label);
-        if (!prev) {
-          mapRef.current.set(label, { maxConfidence: confidence, count: 1 });
-          changed = true;
-          continue;
-        }
-
-        const nextCount = prev.count + 1;
-        const nextMax = confidence > prev.maxConfidence ? confidence : prev.maxConfidence;
-        if (nextCount !== prev.count || nextMax !== prev.maxConfidence) {
-          mapRef.current.set(label, { maxConfidence: nextMax, count: nextCount });
-          changed = true;
-        }
-      }
-
-      setHighestConfidence((prev) => (frameTop > prev ? frameTop : prev));
-
-      if (!changed) return;
-
-      const next = Array.from(mapRef.current.entries()).map(([label, data]) => ({
-        label,
-        maxConfidence: data.maxConfidence,
-        count: data.count,
-      }));
-      next.sort((a, b) => b.maxConfidence - a.maxConfidence || b.count - a.count);
-      setItems(next);
-    };
-
-    const connect = () => {
-      es = new EventSource(url);
-
-      es.onmessage = (event) => {
-        const line = event.data?.trim();
-        if (!line) return;
-
-        if (
-          line.includes("INFO:AGROGUARD:Detection state reset for new video.") ||
-          line.includes("INFO:AGROGUARD:Pest state reset.")
-        ) {
-          resetForNewVideo();
-          return;
-        }
-
-        parseFrameLog(line);
-        retryDelay = 1000;
-      };
-
-      es.onerror = () => {
-        es?.close();
-        es = null;
-        setTimeout(connect, retryDelay);
-        retryDelay = Math.min(retryDelay * 2, 30000);
-      };
-    };
-
-    connect();
-    return () => es?.close();
-  }, []);
 
   const highestPercent = useMemo(
     () => Math.round(highestConfidence * 100),
@@ -220,7 +77,7 @@ function DetailedReportContent() {
 
     setPdfGenerating(true);
     const loadingId = toast.loading(
-      "Clearing previous PDF context & fetching AI treatments…"
+      "Searching the document library…"
     );
 
     try {
@@ -325,25 +182,6 @@ function DetailedReportContent() {
         doc.setFontSize(9);
 
         if (tr) {
-          const hasStructured =
-            Boolean(tr.description?.trim()) &&
-            Boolean(tr.safestOption?.trim()) &&
-            Boolean(tr.moderateOption?.trim()) &&
-            Boolean(tr.strongerOption?.trim());
-
-          if (!hasStructured && tr.rawText?.trim()) {
-            const head = doc.splitTextToSize("AI response (raw):", bodyWidth);
-            y = ensurePdfSpace(doc, y, head.length * 5 + 4);
-            doc.setFont("helvetica", "bold");
-            doc.text(head, 14, y);
-            y += head.length * 5;
-            doc.setFont("helvetica", "normal");
-
-            const rawLines = doc.splitTextToSize(tr.rawText.trim(), bodyWidth);
-            y = ensurePdfSpace(doc, y, rawLines.length * 4 + 6);
-            doc.text(rawLines, 14, y);
-            y += rawLines.length * 4 + 4;
-          } else {
           const sections: [string, string][] = [
             ["Description", tr.description],
             ["1. Safest option (organic / eco-friendly)", tr.safestOption],
@@ -352,8 +190,15 @@ function DetailedReportContent() {
               "3. Stronger chemical option (only if needed)",
               tr.strongerOption,
             ],
+            [
+              "Sources",
+              tr.sources
+                .map((s) => `[${s.n}] ${s.title}, ${s.publisher}, ${s.licence}. ${s.url}`)
+                .join("\n"),
+            ],
           ];
           for (const [heading, body] of sections) {
+            if (!body) continue;
             const headLines = doc.splitTextToSize(`${heading}:`, bodyWidth);
             y = ensurePdfSpace(doc, y, headLines.length * 5 + 4);
             doc.setFont("helvetica", "bold");
@@ -364,7 +209,6 @@ function DetailedReportContent() {
             y = ensurePdfSpace(doc, y, bodyLines.length * 4 + 4);
             doc.text(bodyLines, 14, y);
             y += bodyLines.length * 4 + 2;
-          }
           }
         } else {
           const missingMsg = failedSet.has(normLabel(row.label))
@@ -382,7 +226,7 @@ function DetailedReportContent() {
       doc.setFontSize(8);
       doc.setTextColor(80, 80, 80);
       const disclaimer = doc.splitTextToSize(
-        "Disclaimer: Guidance is AI-generated for planning only. Always follow product labels, local regulations, and consult a qualified agronomist for serious infestations.",
+        "Disclaimer: Guidance is AI-written from the listed sources, for planning only. Always follow product labels, local regulations, and consult a qualified agronomist for serious infestations.",
         bodyWidth
       );
       y = ensurePdfSpace(doc, y, disclaimer.length * 4 + 6);
@@ -524,7 +368,7 @@ function DetailedReportContent() {
                             Rank #{idx + 1}
                           </div>
                           <div className="text-xl font-extrabold text-primary truncate">
-                            {d.label}
+                            {speciesInfo(d.label).name}
                           </div>
                           <div className="text-sm text-secondary mt-1">
                             Detected {d.count} time{d.count > 1 ? "s" : ""}

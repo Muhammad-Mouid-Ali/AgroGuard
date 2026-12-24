@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Instagram, Twitter, Linkedin, Facebook, Leaf } from "lucide-react";
+import { Leaf } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 
 export default function Footer() {
@@ -10,7 +10,7 @@ export default function Footer() {
     <footer className="w-full bg-primary rounded-t-[80px] pt-20 pb-12 border-t border-secondary/30">
       <div className="max-w-7xl mx-auto px-6 md:px-10">
         {/* GRID SECTION */}
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-14 md:gap-20 mb-16">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-14 md:gap-20 mb-16">
           {/* LOGO */}
           <div className="space-y-5">
             <div className="flex items-center gap-4">
@@ -23,50 +23,8 @@ export default function Footer() {
             </div>
 
             <p className="text-tertiary text-sm leading-relaxed max-w-xs">
-              Building a sustainable future with AI-powered agriculture
-              solutions.
+              Pest detection and sourced treatment advice for crops.
             </p>
-          </div>
-
-          {/* SOCIALS */}
-          <div>
-            <h3 className="text-quaternary font-semibold text-xl mb-7">
-              Socials
-            </h3>
-            <ul className="space-y-4">
-              <li>
-                <Link
-                  href="#"
-                  className="flex items-center gap-3 text-tertiary hover:text-quaternary transition-all"
-                >
-                  <Instagram size={20} /> Instagram
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href="#"
-                  className="flex items-center gap-3 text-tertiary hover:text-quaternary transition-all"
-                >
-                  <Twitter size={20} /> Twitter
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href="#"
-                  className="flex items-center gap-3 text-tertiary hover:text-quaternary transition-all"
-                >
-                  <Linkedin size={20} /> LinkedIn
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href="#"
-                  className="flex items-center gap-3 text-tertiary hover:text-quaternary transition-all"
-                >
-                  <Facebook size={20} /> Facebook
-                </Link>
-              </li>
-            </ul>
           </div>
 
           {/* LINKS */}
@@ -77,7 +35,7 @@ export default function Footer() {
             <ul className="space-y-4">
               <li>
                 <Link
-                  href="/services"
+                  href="/#services"
                   className="text-tertiary hover:text-quaternary transition-all"
                 >
                   Services
@@ -85,7 +43,7 @@ export default function Footer() {
               </li>
               <li>
                 <Link
-                  href="/process"
+                  href="/#process"
                   className="text-tertiary hover:text-quaternary transition-all"
                 >
                   Process
@@ -110,14 +68,6 @@ export default function Footer() {
                   </Link>
                 </li>
               )}
-              <li>
-                <Link
-                  href="/contact"
-                  className="text-tertiary hover:text-quaternary transition-all"
-                >
-                  Contact
-                </Link>
-              </li>
             </ul>
           </div>
 
@@ -127,7 +77,7 @@ export default function Footer() {
               Credits
             </h3>
             <p className="text-tertiary text-base">
-              AgroGuard © Official Platform
+              A final year project. See the README for the team and data sources.
             </p>
           </div>
         </div>
@@ -135,7 +85,7 @@ export default function Footer() {
         {/* BOTTOM BAR */}
         <div className="flex flex-col md:flex-row items-center justify-between pt-8 border-t border-secondary/30 gap-5">
           <p className="text-tertiary text-sm">
-            © 2026 AgroGuard — All rights reserved.
+            AgroGuard, 2026
           </p>
 
           <Link

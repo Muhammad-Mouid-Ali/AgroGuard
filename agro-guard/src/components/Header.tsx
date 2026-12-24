@@ -8,8 +8,6 @@ import {
   X,
   Leaf,
   LogIn,
-  Phone,
-  Users,
   Video,
   Waypoints,
   LayoutDashboard,
@@ -21,8 +19,6 @@ import { useAuth } from "@/contexts/AuthContext";
 const publicNavLinks = [
   { label: "Services", href: "/#services", icon: Waypoints },
   { label: "Process", href: "/#process", icon: Leaf },
-  { label: "Team", href: "/team", icon: Users },
-  { label: "Contact", href: "/contact", icon: Phone },
 ];
 
 export default function Header() {
