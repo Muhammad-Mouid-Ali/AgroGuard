@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import GuestButton from "@/components/auth/GuestButton";
 
 export default function Services() {
   const [isVisible, setIsVisible] = useState(false);
@@ -72,6 +73,10 @@ export default function Services() {
             <p className="text-lg text-secondary leading-relaxed mb-8">
               Spot pests early and find out what to do about them.
             </p>
+            <GuestButton
+              to="/dashboard"
+              className="self-start mb-8 px-6 py-3 rounded-xl bg-primary text-quaternary font-semibold hover:bg-secondary transition-colors"
+            />
             <div className="h-1 w-20 bg-gradient-to-r from-tertiary to-secondary rounded-full" />
           </div>
 

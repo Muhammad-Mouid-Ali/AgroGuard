@@ -6,7 +6,13 @@ export function jsonError(error: string, status: number): Response {
   return Response.json({ error }, { status });
 }
 
-type Limit = { name: string; max: number; windowSec: number };
+type Limit = {
+  name: string;
+  max: number;
+  windowSec: number;
+  /** Daily total for all guests together, so visitors cannot use up the quota. */
+  guestsPerDay: number;
+};
 
 /** Requires a signed-in user and, when given, applies a per-user request limit. */
 export async function guard(
@@ -24,15 +30,24 @@ export async function guard(
       response: jsonError("Too many requests. Please try again later.", 429),
     };
   }
+  if (
+    limit &&
+    user.guest &&
+    !(await withinLimit(`${limit.name}:guests`, limit.guestsPerDay, 86_400))
+  ) {
+    return {
+      response: jsonError("The guest limit for today is reached. Please sign up to go on.", 429),
+    };
+  }
   return { user };
 }
 
 /** Limits for routes that spend paid or rate-limited quota. */
 export const LIMITS = {
-  chat: { name: "chat", max: 40, windowSec: 3600 },
-  advice: { name: "advice", max: 30, windowSec: 3600 },
-  cropHealth: { name: "crop-health", max: 10, windowSec: 3600 },
-  model: { name: "model", max: 60, windowSec: 3600 },
+  chat: { name: "chat", max: 40, windowSec: 3600, guestsPerDay: 200 },
+  advice: { name: "advice", max: 30, windowSec: 3600, guestsPerDay: 100 },
+  cropHealth: { name: "crop-health", max: 10, windowSec: 3600, guestsPerDay: 20 },
+  model: { name: "model", max: 60, windowSec: 3600, guestsPerDay: 200 },
 } satisfies Record<string, Limit>;
 
 /** Vercel rejects request bodies above 4.5 MB, so stay below that. */

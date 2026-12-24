@@ -2,12 +2,16 @@ import jwt from "jsonwebtoken";
 import { describe, expect, it } from "vitest";
 import { POST as advice } from "@/app/api/ai/crop-disease-solutions/route";
 import { POST as treatments } from "@/app/api/ai/pests-treatments/route";
+import { POST as guest } from "@/app/api/auth/guest/route";
 import { POST as login } from "@/app/api/auth/login/route";
 import { POST as signup } from "@/app/api/auth/signup/route";
 import { POST as cropHealth } from "@/app/api/crop-health/route";
 import { POST as audio } from "@/app/api/detect-audio/route";
 import { GET as trends, POST as addTrends } from "@/app/api/pest-trends/route";
-import { MAX_UPLOAD_BYTES } from "@/lib/api-guard";
+import { LIMITS, MAX_UPLOAD_BYTES } from "@/lib/api-guard";
+import { connectDB } from "@/lib/db";
+import RateLimit from "@/models/rateLimit";
+import User from "@/models/user";
 import { post, withDatabase } from "./db";
 
 withDatabase();
@@ -50,6 +54,32 @@ describe("accounts", () => {
       last = (await login(post("/login", { ...account, password: "wrong one" }))).status;
     }
     expect(last).toBe(429);
+  });
+});
+
+describe("guests", () => {
+  const visit = async () => (await (await guest(post("/guest", {}))).json()).token as string;
+  const as = (token: string) => ({ Authorization: `Bearer ${token}` });
+
+  it("get separate accounts that expire and that no password opens", async () => {
+    const [a, b] = (await Promise.all([visit(), visit()])).map((t) => jwt.decode(t) as jwt.JwtPayload);
+    expect(a.id).not.toBe(b.id);
+    expect(a.exp! - a.iat!).toBe(86_400);
+    expect((await User.findById(a.id))!.expiresAt.getTime()).toBeGreaterThan(Date.now());
+    expect((await login(post("/login", { email: a.email, password: "none" }))).status).toBe(401);
+  });
+
+  it("share one daily limit, which does not affect members", async () => {
+    await connectDB();
+    const slot = Math.floor(Date.now() / 86_400_000);
+    await RateLimit.create({
+      _id: `advice:guests:${slot}`,
+      count: LIMITS.advice.guestsPerDay,
+      expiresAt: new Date(Date.now() + 60_000),
+    });
+    const guestReply = await treatments(post("/t", {}, as(await visit())));
+    const memberReply = await treatments(post("/t", {}, bearer("a".repeat(24))));
+    expect([guestReply.status, memberReply.status]).toEqual([429, 400]);
   });
 });
 

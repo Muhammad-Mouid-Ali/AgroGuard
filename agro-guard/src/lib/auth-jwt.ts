@@ -3,6 +3,8 @@ import jwt from "jsonwebtoken";
 export type JwtPayload = {
   id: string;
   email: string;
+  /** Set for visitors who are trying the app without an account. */
+  guest?: boolean;
 };
 
 /**

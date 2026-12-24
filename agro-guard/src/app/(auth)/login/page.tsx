@@ -4,6 +4,7 @@ import { useState, useEffect, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import toast from "react-hot-toast";
+import GuestButton from "@/components/auth/GuestButton";
 import Spinner from "@/components/common/spinner";
 import { useAuth } from "@/contexts/AuthContext";
 
@@ -184,6 +185,11 @@ function LoginForm() {
 
           </button>
         </form>
+
+        <GuestButton
+          to="/dashboard"
+          className="mt-3 w-full py-2.5 rounded-xl border-2 border-tertiary/40 text-primary font-semibold text-base hover:bg-quaternary/60 transition-colors"
+        />
 
         {/* Sign Up Link */}
         <p className="text-center text-secondary text-sm mt-4">
