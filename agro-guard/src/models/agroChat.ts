@@ -1,0 +1,35 @@
+import mongoose from "mongoose";
+
+const chatMessageSchema = new mongoose.Schema(
+  {
+    role: {
+      type: String,
+      enum: ["user", "assistant", "system"],
+      required: true,
+    },
+    content: { type: String, required: true },
+    createdAt: { type: Date, default: Date.now },
+  },
+  { _id: false }
+);
+
+const agroChatSchema = new mongoose.Schema(
+  {
+    userId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      required: true,
+      index: true,
+    },
+    title: { type: String, default: "New chat" },
+    messages: { type: [chatMessageSchema], default: [] },
+    /** Denormalized for fast list sorting (last user or assistant message time). */
+    lastMessageAt: { type: Date, default: Date.now },
+  },
+  { timestamps: true }
+);
+
+agroChatSchema.index({ userId: 1, lastMessageAt: -1 });
+
+export default mongoose.models.AgroChat ||
+  mongoose.model("AgroChat", agroChatSchema);

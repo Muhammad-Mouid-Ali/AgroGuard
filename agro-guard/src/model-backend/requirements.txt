@@ -1,0 +1,39 @@
+# FastAPI + Server
+fastapi==0.109.0
+uvicorn[standard]==0.30.0
+
+# YOLOv8 / Ultralytics (upgrade if best2.pt fails to load — e.g. pip install -U ultralytics)
+ultralytics>=8.2.0
+
+# ResNet classifier (checkpoint.pth)
+torchvision>=0.15.0
+torchaudio>=2.0.0
+timm>=0.9.0
+
+# OpenCV
+opencv-python==4.9.0.80
+
+# For image/video handling
+numpy==1.26.4
+Pillow==10.2.0
+librosa>=0.10.2
+soundfile>=0.12.1
+
+# For async streaming + server-sent events
+anyio==4.2.0
+
+# CORS support
+starlette==0.35.1
+
+# File uploads
+python-multipart==0.0.6
+
+# Logging
+rich==13.7.0
+
+# Optional but recommended
+pydantic==2.6.1
+
+# Audio pest model (data.pkl is often joblib/sklearn format)
+joblib>=1.3.0
+scikit-learn>=1.3.0
