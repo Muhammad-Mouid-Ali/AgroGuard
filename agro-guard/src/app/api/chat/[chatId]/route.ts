@@ -1,24 +1,21 @@
 import { NextResponse } from "next/server";
 import mongoose from "mongoose";
-import { connectDB } from "@/lib/db";
-import { getUserFromRequest } from "@/lib/auth-jwt";
+import { guard } from "@/lib/api-guard";
 import AgroChat from "@/models/agroChat";
 
 type RouteCtx = { params: Promise<{ chatId: string }> };
 
 /** Load one chat (messages included) for the authenticated user. */
 export async function GET(req: Request, ctx: RouteCtx) {
-  const user = getUserFromRequest(req);
-  if (!user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const auth = await guard(req);
+  if ("response" in auth) return auth.response;
+  const { user } = auth;
 
   const { chatId } = await ctx.params;
   if (!mongoose.Types.ObjectId.isValid(chatId)) {
     return NextResponse.json({ error: "Invalid chat id" }, { status: 400 });
   }
 
-  await connectDB();
   const chat = await AgroChat.findOne({ _id: chatId, userId: user.id })
     .lean()
     .exec();
@@ -27,7 +24,7 @@ export async function GET(req: Request, ctx: RouteCtx) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
-  const c = chat as {
+  const c = chat as unknown as {
     _id: mongoose.Types.ObjectId;
     title: string;
     messages: unknown[];

@@ -1,16 +1,12 @@
 import { NextResponse } from "next/server";
-import { connectDB } from "@/lib/db";
-import { getUserFromRequest } from "@/lib/auth-jwt";
+import { guard } from "@/lib/api-guard";
 import AgroChat from "@/models/agroChat";
 
 /** List chats for the authenticated user (newest first). */
 export async function GET(req: Request) {
-  const user = getUserFromRequest(req);
-  if (!user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  await connectDB();
+  const auth = await guard(req);
+  if ("response" in auth) return auth.response;
+  const { user } = auth;
 
   const chats = await AgroChat.find({ userId: user.id })
     .sort({ lastMessageAt: -1 })
@@ -35,12 +31,9 @@ export async function GET(req: Request) {
 
 /** Create a new empty chat. */
 export async function POST(req: Request) {
-  const user = getUserFromRequest(req);
-  if (!user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  await connectDB();
+  const auth = await guard(req);
+  if ("response" in auth) return auth.response;
+  const { user } = auth;
 
   const body = await req.json().catch(() => ({}));
   const title =

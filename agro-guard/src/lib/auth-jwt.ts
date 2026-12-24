@@ -15,7 +15,9 @@ export function getUserFromRequest(req: Request): JwtPayload | null {
     return null;
   }
   try {
-    return jwt.verify(token, process.env.JWT_SECRET) as JwtPayload;
+    return jwt.verify(token, process.env.JWT_SECRET, {
+      algorithms: ["HS256"],
+    }) as JwtPayload;
   } catch {
     return null;
   }

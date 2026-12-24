@@ -2,10 +2,12 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import Spinner from "@/components/common/spinner";
 
 export default function SignUpPage() {
+  const router = useRouter();
   const [isClient, setIsClient] = useState(false);
   const [loading, setLoading] = useState(false);
 
@@ -43,7 +45,7 @@ export default function SignUpPage() {
         left: Math.random() * 100,
         delay: Math.random() * 5,
         duration: 8 + Math.random() * 4,
-        type: isInsect ? "insect" : "crop",
+        type: isInsect ? ("insect" as const) : ("crop" as const),
       };
     });
 
@@ -51,13 +53,15 @@ export default function SignUpPage() {
   }, []);
 
   // ===================== FORM SUBMIT =====================
-  const handleSubmit = async (e: any) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (form.password !== form.confirmPassword) {
+      toast.error("Passwords do not match.");
+      return;
+    }
     setLoading(true);
 
     try {
-      console.log("⏳ Signing up...");
-
       const res = await fetch("/api/auth/signup", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -78,13 +82,13 @@ export default function SignUpPage() {
 
       if (!res.ok) {
         toast.error(data?.error || "Server error. Try again later.");
-        console.log("❌ SERVER ERROR:", data);
+        setLoading(false);
         return;
       }
 
       if (data.success) {
-        toast.success("Account created successfully!");
-        console.log("✅ SIGNUP SUCCESS:", data);
+        toast.success("Account created. Please sign in.");
+        router.push("/login");
       } else {
         toast.error(data.error || "Signup failed");
         console.log("❌ SIGNUP FAILED:", data);

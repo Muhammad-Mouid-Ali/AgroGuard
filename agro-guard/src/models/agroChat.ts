@@ -8,6 +8,8 @@ const chatMessageSchema = new mongoose.Schema(
       required: true,
     },
     content: { type: String, required: true },
+    /** Library documents an assistant reply cites. */
+    sources: { type: [mongoose.Schema.Types.Mixed], default: undefined },
     createdAt: { type: Date, default: Date.now },
   },
   { _id: false }

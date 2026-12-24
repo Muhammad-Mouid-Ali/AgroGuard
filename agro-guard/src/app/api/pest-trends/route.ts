@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
-import { connectDB } from "@/lib/db";
-import { getUserFromRequest } from "@/lib/auth-jwt";
+import { guard } from "@/lib/api-guard";
 import PestDayStat from "@/models/pestDayStat";
 
 function utcDayString(d: Date): string {
@@ -34,12 +33,9 @@ function lastSevenUtcDays(): { day: string; label: string }[] {
  * POST: increment counts from batched stream detections (body.deltas: Record<pest, number>).
  */
 export async function GET(req: Request) {
-  const user = getUserFromRequest(req);
-  if (!user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  await connectDB();
+  const auth = await guard(req);
+  if ("response" in auth) return auth.response;
+  const { user } = auth;
 
   const daysMeta = lastSevenUtcDays();
   const startDay = daysMeta[0].day;
@@ -54,7 +50,7 @@ export async function GET(req: Request) {
   const byPest = new Map<string, number>();
 
   for (const r of rows) {
-    const d = r as { day: string; pest: string; count: number };
+    const d = r as unknown as { day: string; pest: string; count: number };
     byDay.set(d.day, (byDay.get(d.day) || 0) + d.count);
     byPest.set(d.pest, (byPest.get(d.pest) || 0) + d.count);
   }
@@ -82,10 +78,9 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  const user = getUserFromRequest(req);
-  if (!user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const auth = await guard(req);
+  if ("response" in auth) return auth.response;
+  const { user } = auth;
 
   let body: { deltas?: Record<string, number> };
   try {
@@ -99,14 +94,12 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Missing deltas object" }, { status: 400 });
   }
 
-  await connectDB();
-
   const today = utcDayString(new Date());
   let updated = 0;
 
-  for (const [pest, raw] of Object.entries(deltas)) {
-    const pestName = String(pest).trim();
-    const n = typeof raw === "number" ? Math.floor(raw) : 0;
+  for (const [pest, raw] of Object.entries(deltas).slice(0, 120)) {
+    const pestName = String(pest).trim().slice(0, 80);
+    const n = typeof raw === "number" ? Math.min(Math.floor(raw), 1000) : 0;
     if (!pestName || n < 1) continue;
 
     await PestDayStat.updateOne(

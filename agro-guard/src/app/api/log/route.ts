@@ -1,37 +1,19 @@
-import { connectDB } from "@/lib/db";
+import { guard, jsonError } from "@/lib/api-guard";
 import VideoLog from "@/models/log";
-import jwt from "jsonwebtoken";
 
 export async function POST(req: Request) {
-  await connectDB();
+  const auth = await guard(req);
+  if ("response" in auth) return auth.response;
 
-  const token = req.headers.get("authorization")?.replace("Bearer ", "");
-
-  if (!token) {
-    return Response.json({ error: "Unauthorized" }, { status: 401 });
+  const body = await req.json().catch(() => null);
+  const logs: unknown = body?.logs;
+  if (!Array.isArray(logs) || !logs.every((l) => typeof l === "string")) {
+    return jsonError("Logs array required", 400);
   }
 
-  let decoded;
-  try {
-    decoded = jwt.verify(token, process.env.JWT_SECRET!);
-  } catch {
-    return Response.json({ error: "Invalid token" }, { status: 401 });
-  }
-
-  const { logs } = await req.json();
-
-  if (!logs || !Array.isArray(logs)) {
-    return Response.json({ error: "Logs array required" }, { status: 400 });
-  }
-
-  const saved = await VideoLog.create({
-    userId: decoded.id,
-    logs,
+  await VideoLog.create({
+    userId: auth.user.id,
+    logs: logs.slice(-300).map((l: string) => l.slice(0, 500)),
   });
-
-  return Response.json({
-    success: true,
-    message: "Logs saved successfully",
-    data: saved,
-  });
+  return Response.json({ success: true, message: "Logs saved successfully" });
 }

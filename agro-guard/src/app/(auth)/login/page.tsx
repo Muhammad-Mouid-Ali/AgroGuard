@@ -49,20 +49,18 @@ function LoginForm() {
         left: Math.random() * 100,
         delay: Math.random() * 5,
         duration: 8 + Math.random() * 4,
-        type: isInsect ? "insect" : "crop",
+        type: isInsect ? ("insect" as const) : ("crop" as const),
       };
     });
 
     setBubbles(generatedBubbles);
   }, []);
 
-  const handleLogin = async (e: any) => {
+  const handleLogin = async (e: React.FormEvent) => {
   e.preventDefault();
   setLoading(true);
 
   try {
-    console.log("⏳ Logging in...");
-
     const res = await fetch("/api/auth/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -88,7 +86,6 @@ function LoginForm() {
     // Successful login
     if (data.success) {
       toast.success("Login successful!");
-      console.log("✅ LOGIN SUCCESS:", data);
 
       setToken(data.token);
       const from = searchParams.get("from");
