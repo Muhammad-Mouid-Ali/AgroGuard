@@ -1,121 +1,73 @@
-import { NextResponse } from "next/server";
-import { guard } from "@/lib/api-guard";
+import { guard, jsonError } from "@/lib/api-guard";
+import { ownedBy } from "@/lib/guest-data";
 import PestDayStat from "@/models/pestDayStat";
 
-function utcDayString(d: Date): string {
-  return d.toISOString().slice(0, 10);
-}
-
-/** Last 7 calendar days in UTC ending today, oldest first. */
-function lastSevenUtcDays(): { day: string; label: string }[] {
-  const end = new Date();
-  const out: { day: string; label: string }[] = [];
-  for (let i = 6; i >= 0; i--) {
-    const d = new Date(
-      Date.UTC(
-        end.getUTCFullYear(),
-        end.getUTCMonth(),
-        end.getUTCDate() - i
-      )
-    );
-    const day = utcDayString(d);
-    const label = d.toLocaleDateString("en-US", {
-      weekday: "short",
-      timeZone: "UTC",
-    });
-    out.push({ day, label });
-  }
-  return out;
-}
+const DAYS = 7;
+const DAY_MS = 86_400_000;
+const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
 /**
- * GET: aggregated totals for charts + PDF (last 7 UTC days).
- * POST: increment counts from batched stream detections (body.deltas: Record<pest, number>).
+ * The reader's own calendar day, so a find at 2 am in Lahore counts for that day. Anything
+ * more than a day away from UTC cannot be a real local date, and falls back to the UTC day.
  */
+function localDay(value: unknown): string {
+  const today = isoDay(Date.now());
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return today;
+  const distance = Math.abs(Date.parse(value) - Date.parse(today));
+  return distance <= DAY_MS ? value : today;
+}
+
+/** Finds per day and per pest over the last seven days, ending on `?today=`. */
 export async function GET(req: Request) {
   const auth = await guard(req);
   if ("response" in auth) return auth.response;
-  const { user } = auth;
 
-  const daysMeta = lastSevenUtcDays();
-  const startDay = daysMeta[0].day;
-  const endDay = daysMeta[daysMeta.length - 1].day;
-
+  const end = Date.parse(localDay(new URL(req.url).searchParams.get("today")));
+  const days = Array.from({ length: DAYS }, (_, i) => isoDay(end - (DAYS - 1 - i) * DAY_MS));
   const rows = await PestDayStat.find({
-    userId: user.id,
-    day: { $gte: startDay, $lte: endDay },
-  }).lean();
+    userId: auth.user.id,
+    day: { $gte: days[0], $lte: days[DAYS - 1] },
+  }).lean<{ day: string; pest: string; count: number }[]>();
 
-  const byDay = new Map<string, number>();
-  const byPest = new Map<string, number>();
+  const pests = new Map<string, number>();
+  for (const r of rows) pests.set(r.pest, (pests.get(r.pest) ?? 0) + r.count);
 
-  for (const r of rows) {
-    const d = r as unknown as { day: string; pest: string; count: number };
-    byDay.set(d.day, (byDay.get(d.day) || 0) + d.count);
-    byPest.set(d.pest, (byPest.get(d.pest) || 0) + d.count);
-  }
-
-  const dailyTotals = daysMeta.map(({ day, label }) => ({
-    day,
-    label,
-    total: byDay.get(day) || 0,
-  }));
-
-  const pestTotals = [...byPest.entries()]
-    .map(([pest, count]) => ({ pest, count }))
-    .sort((a, b) => b.count - a.count);
-
-  const weekSum = dailyTotals.reduce((s, x) => s + x.total, 0);
-  const weeklyAvg =
-    dailyTotals.length > 0 ? Math.round((weekSum / dailyTotals.length) * 10) / 10 : 0;
-
-  return NextResponse.json({
-    dailyTotals,
-    pestTotals,
-    weeklyAvg,
-    range: { start: startDay, end: endDay },
+  return Response.json({
+    dailyTotals: days.map((day) => ({
+      day,
+      total: rows.reduce((sum, r) => sum + (r.day === day ? r.count : 0), 0),
+    })),
+    pestTotals: [...pests]
+      .map(([pest, count]) => ({ pest, count }))
+      .sort((a, b) => b.count - a.count),
   });
 }
 
+/** Adds finds to today's totals. Body: { today, deltas: { pest: count } }. */
 export async function POST(req: Request) {
   const auth = await guard(req);
   if ("response" in auth) return auth.response;
-  const { user } = auth;
 
-  let body: { deltas?: Record<string, number> };
-  try {
-    body = await req.json();
-  } catch {
-    return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
-  }
+  const body = await req.json().catch(() => null);
+  const deltas = body?.deltas;
+  if (!deltas || typeof deltas !== "object") return jsonError("Missing deltas object", 400);
 
-  const deltas = body.deltas;
-  if (!deltas || typeof deltas !== "object") {
-    return NextResponse.json({ error: "Missing deltas object" }, { status: 400 });
-  }
-
-  const today = utcDayString(new Date());
-  let updated = 0;
-
-  for (const [pest, raw] of Object.entries(deltas).slice(0, 120)) {
-    const pestName = String(pest).trim().slice(0, 80);
-    const n = typeof raw === "number" ? Math.min(Math.floor(raw), 1000) : 0;
-    if (!pestName || n < 1) continue;
-
-    await PestDayStat.updateOne(
-      { userId: user.id, day: today, pest: pestName },
-      {
-        $inc: { count: n },
-        $setOnInsert: {
-          userId: user.id,
-          day: today,
-          pest: pestName,
-        },
+  const day = localDay(body.today);
+  const owner = ownedBy(auth.user);
+  const updates = Object.entries(deltas)
+    .slice(0, 120)
+    .map(([pest, n]) => ({
+      pest: pest.trim().slice(0, 80),
+      count: typeof n === "number" ? Math.min(Math.floor(n), 1000) : 0,
+    }))
+    .filter((d) => d.pest && d.count >= 1)
+    .map(({ pest, count }) => ({
+      updateOne: {
+        filter: { userId: auth.user.id, day, pest },
+        update: { $inc: { count }, $setOnInsert: { ...owner, day, pest } },
+        upsert: true,
       },
-      { upsert: true }
-    );
-    updated += n;
-  }
-
-  return NextResponse.json({ ok: true, day: today, incrementsApplied: updated });
+    }));
+  if (updates.length) await PestDayStat.bulkWrite(updates, { ordered: false });
+  return Response.json({ ok: true });
 }

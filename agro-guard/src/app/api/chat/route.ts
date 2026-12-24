@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { guard } from "@/lib/api-guard";
+import { ownedBy } from "@/lib/guest-data";
 import AgroChat from "@/models/agroChat";
 
 /** List chats for the authenticated user (newest first). */
@@ -8,28 +9,24 @@ export async function GET(req: Request) {
   if ("response" in auth) return auth.response;
   const { user } = auth;
 
-  const chats = await AgroChat.find({ userId: user.id })
+  const chats = await AgroChat.find(
+    { userId: user.id, "messages.0": { $exists: true } },
+    { title: 1, lastMessageAt: 1 }
+  )
     .sort({ lastMessageAt: -1 })
     .limit(80)
-    .select("title lastMessageAt messages updatedAt createdAt")
     .lean();
 
-  const list = chats.map((c) => {
-    const msgs = c.messages as { role: string; content: string; createdAt?: Date }[];
-    const last = msgs.length ? msgs[msgs.length - 1] : null;
-    return {
+  return NextResponse.json({
+    chats: chats.map((c) => ({
       id: String(c._id),
       title: c.title,
       lastMessageAt: c.lastMessageAt,
-      updatedAt: c.updatedAt,
-      preview: last?.content?.replace(/[*_#`]/g, "").slice(0, 80) ?? "",
-    };
+    })),
   });
-
-  return NextResponse.json({ chats: list });
 }
 
-/** Create a new empty chat. */
+/** Create a new empty chat. It is listed once it holds a message. */
 export async function POST(req: Request) {
   const auth = await guard(req);
   if ("response" in auth) return auth.response;
@@ -42,7 +39,7 @@ export async function POST(req: Request) {
       : "New chat";
 
   const chat = await AgroChat.create({
-    userId: user.id,
+    ...ownedBy(user),
     title,
     messages: [],
     lastMessageAt: new Date(),

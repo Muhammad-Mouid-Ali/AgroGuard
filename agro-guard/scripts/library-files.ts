@@ -14,7 +14,11 @@ export function readLibrary() {
   const passages = readdirSync(DIR)
     .filter((f) => f.endsWith(".md"))
     .flatMap((file) => {
-      const { body, ...source } = parseDocument(readFileSync(`${DIR}/${file}`, "utf8"), file);
+      const { title, url, publisher, licence, body } = parseDocument(
+        readFileSync(`${DIR}/${file}`, "utf8"),
+        file
+      );
+      const source = { title, url, publisher, licence };
       return splitIntoPassages(body).map((p, position) => {
         const row = { ...source, ...p, position, embeddingModel: EMBEDDING_MODEL };
         const _id = createHash("sha256").update(JSON.stringify(row)).digest("hex").slice(0, 24);

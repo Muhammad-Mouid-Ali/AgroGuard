@@ -38,6 +38,8 @@ async function standaloneQuestion(history: Content[], question: string): Promise
   }
 }
 
+const shortTitle = (q: string) => (q.length > 60 ? `${q.slice(0, 60)}…` : q);
+
 /** Answers from the library and streams the reply, then its sources. */
 export async function POST(req: Request, ctx: RouteCtx) {
   const auth = await guard(req, LIMITS.chat);
@@ -63,18 +65,14 @@ export async function POST(req: Request, ctx: RouteCtx) {
       parts: [{ text: m.content }],
     }));
 
-  if (!chat.messages.length) {
-    chat.title = question.length > 48 ? `${question.slice(0, 48)}…` : question;
-  }
-  chat.messages.push({ role: "user", content: question });
-  chat.lastMessageAt = new Date();
-  await chat.save();
-
+  const askedAt = new Date();
   const encoder = new TextEncoder();
+  let open = true;
   const stream = new ReadableStream({
     async start(controller) {
-      const send = (event: object) =>
-        controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
+      const send = (event: object) => {
+        if (open) controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
+      };
       try {
         const hits = await searchLibrary(await standaloneQuestion(history, question));
         let reply = "";
@@ -102,17 +100,37 @@ export async function POST(req: Request, ctx: RouteCtx) {
           sources = citedSources(reply, all);
         }
 
-        chat.messages.push({ role: "assistant", content: reply, sources });
-        chat.lastMessageAt = new Date();
-        await chat.save();
+        // Saved together, so a failed answer leaves no question behind and can be retried.
+        const now = new Date();
+        await AgroChat.updateOne(
+          { _id: chat._id },
+          {
+            $push: {
+              messages: {
+                $each: [
+                  { role: "user", content: question, createdAt: askedAt },
+                  { role: "assistant", content: reply, sources, createdAt: now },
+                ],
+              },
+            },
+            $set: {
+              lastMessageAt: now,
+              ...(history.length ? {} : { title: shortTitle(question) }),
+            },
+          }
+        );
         // The final text replaces the streamed one, so invalid citations disappear.
         send({ done: true, content: reply, sources });
       } catch (err) {
         console.error("[chat]", err);
         send({ error: geminiErrorMessage(err) });
       } finally {
-        controller.close();
+        if (open) controller.close();
       }
+    },
+    // The reader left or pressed Stop. The answer is still finished and saved.
+    cancel() {
+      open = false;
     },
   });
 

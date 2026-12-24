@@ -3,30 +3,25 @@
 import { useSyncExternalStore } from "react";
 import { speciesInfo, SURE_SCORE } from "./species";
 
-/**
- * Detections of the current session. They live in this browser tab only, so one
- * person's results can never appear on another person's dashboard.
- */
+/** Finds in the photo, video, camera view or recording that is open now. */
 
 export type Detection = { label: string; confidence: number };
 export type LabelStats = { label: string; maxConfidence: number; count: number };
-export type LogLine = { id: number; time: string; text: string };
 
 export type DetectionState = {
   /** One row per label, highest score first. Counts frames or sound windows. */
   stats: LabelStats[];
   /** Highest-scoring pest the model was sure about. */
-  topPest: (LabelStats & { time: string }) | null;
-  log: LogLine[];
+  topPest: LabelStats | null;
 };
 
-const EMPTY: DetectionState = { stats: [], topPest: null, log: [] };
-const MAX_LOG = 300;
+const EMPTY: DetectionState = { stats: [], topPest: null };
 
 let state = EMPTY;
-let nextId = 1;
-/** Sure pest counts not yet saved to the trends chart. */
+/** Sure pests not yet saved to the trends chart. */
 let unsaved: Record<string, number> = {};
+/** Pests of this session that the chart already counts. */
+let counted = new Set<string>();
 const listeners = new Set<() => void>();
 
 function update(next: DetectionState) {
@@ -34,62 +29,48 @@ function update(next: DetectionState) {
   listeners.forEach((l) => l());
 }
 
-const clock = () => new Date().toLocaleTimeString();
-
 export const isAlert = (d: Detection) =>
   d.confidence >= SURE_SCORE && speciesInfo(d.label).role === "pest";
 
-export function addLog(text: string) {
-  update({
-    ...state,
-    log: [...state.log, { id: nextId++, time: clock(), text }].slice(-MAX_LOG),
-  });
-}
-
-/** Records one analysed frame or sound window. Each label counts once per call. */
-export function recordDetections(where: string, detections: Detection[]) {
+/**
+ * Records one analysed frame or sound window. A pest counts once per photo, video or camera
+ * session in the trends, however many frames show it. Sample photos do not count.
+ */
+export function recordDetections(detections: Detection[], inTrends = true) {
   if (!detections.length) return;
+  const stats = new Map(state.stats.map((s) => [s.label, s]));
   const best = new Map<string, number>();
   for (const d of detections) {
     best.set(d.label, Math.max(best.get(d.label) ?? 0, d.confidence));
   }
-
-  const stats = new Map(state.stats.map((s) => [s.label, s]));
-  let topPest = state.topPest;
   for (const [label, confidence] of best) {
     const old = stats.get(label);
-    const row = {
+    stats.set(label, {
       label,
       maxConfidence: Math.max(old?.maxConfidence ?? 0, confidence),
       count: (old?.count ?? 0) + 1,
-    };
-    stats.set(label, row);
-    if (!isAlert({ label, confidence })) continue;
-    unsaved[label] = (unsaved[label] ?? 0) + 1;
-    if (!topPest || confidence > topPest.maxConfidence) {
-      topPest = { ...row, time: new Date().toLocaleString() };
+    });
+    if (inTrends && isAlert({ label, confidence }) && !counted.has(label)) {
+      counted.add(label);
+      unsaved[label] = (unsaved[label] ?? 0) + 1;
     }
   }
-
-  state = {
-    ...state,
-    topPest,
-    stats: [...stats.values()].sort(
-      (a, b) => b.maxConfidence - a.maxConfidence || b.count - a.count
-    ),
-  };
-  addLog(
-    `${where}: ${[...best]
-      .map(([label, c]) => `${c < SURE_SCORE ? "not sure, maybe " : ""}${speciesInfo(label).name} ${Math.round(c * 100)}%`)
-      .join(", ")}`
+  const sorted = [...stats.values()].sort(
+    (a, b) => b.maxConfidence - a.maxConfidence || b.count - a.count
   );
+  update({
+    stats: sorted,
+    topPest: sorted.find((s) => isAlert({ label: s.label, confidence: s.maxConfidence })) ?? null,
+  });
 }
 
 /** Clears results for a new file. Unsaved trend counts are kept until they are sent. */
 export function resetDetections() {
+  counted = new Set();
   update(EMPTY);
 }
 
+/** Hands over the counts that still have to be sent, and forgets them. */
 export function takeUnsavedCounts(): Record<string, number> {
   const taken = unsaved;
   unsaved = {};

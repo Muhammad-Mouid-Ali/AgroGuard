@@ -9,6 +9,8 @@ const pestDayStatSchema = new mongoose.Schema(
     day: { type: String, required: true },
     pest: { type: String, required: true },
     count: { type: Number, required: true, default: 0, min: 0 },
+    /** Set for guests only: MongoDB deletes the document after this time. */
+    expiresAt: { type: Date, expires: 0 },
   },
   { timestamps: true }
 );

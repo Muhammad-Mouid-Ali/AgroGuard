@@ -12,7 +12,7 @@ import { LIMITS, MAX_UPLOAD_BYTES } from "@/lib/api-guard";
 import { connectDB } from "@/lib/db";
 import RateLimit from "@/models/rateLimit";
 import User from "@/models/user";
-import { post, withDatabase } from "./db";
+import { cookieFrom, get, post, withDatabase } from "./db";
 
 withDatabase();
 
@@ -30,6 +30,13 @@ describe("accounts", () => {
       const text = await res.text();
       expect(text).not.toMatch(/password|\$2[aby]\$/);
     }
+  });
+
+  it("keeps the session where scripts cannot read it", async () => {
+    await signup(post("/signup", account));
+    const res = await login(post("/login", account));
+    expect(res.headers.get("set-cookie")).toMatch(/HttpOnly; SameSite=Lax/);
+    expect(await res.json()).not.toHaveProperty("token");
   });
 
   it("gives the same answer for an unknown email and a wrong password", async () => {
@@ -58,11 +65,11 @@ describe("accounts", () => {
 });
 
 describe("guests", () => {
-  const visit = async () => (await (await guest(post("/guest", {}))).json()).token as string;
-  const as = (token: string) => ({ Authorization: `Bearer ${token}` });
+  const visit = async () => cookieFrom(await guest(post("/guest", {})));
+  const payload = (h: { Cookie: string }) => jwt.decode(h.Cookie.split("=")[1]) as jwt.JwtPayload;
 
   it("get separate accounts that expire and that no password opens", async () => {
-    const [a, b] = (await Promise.all([visit(), visit()])).map((t) => jwt.decode(t) as jwt.JwtPayload);
+    const [a, b] = (await Promise.all([visit(), visit()])).map(payload);
     expect(a.id).not.toBe(b.id);
     expect(a.exp! - a.iat!).toBe(86_400);
     expect((await User.findById(a.id))!.expiresAt.getTime()).toBeGreaterThan(Date.now());
@@ -77,7 +84,7 @@ describe("guests", () => {
       count: LIMITS.advice.guestsPerDay,
       expiresAt: new Date(Date.now() + 60_000),
     });
-    const guestReply = await treatments(post("/t", {}, as(await visit())));
+    const guestReply = await treatments(post("/t", {}, await visit()));
     const memberReply = await treatments(post("/t", {}, bearer("a".repeat(24))));
     expect([guestReply.status, memberReply.status]).toEqual([429, 400]);
   });
@@ -109,7 +116,19 @@ it("keeps each user's trends separate", async () => {
   const [a, b] = [bearer("a".repeat(24)), bearer("b".repeat(24))];
   await addTrends(post("/t", { deltas: { aphids: 3 } }, a));
   const read = async (headers: Record<string, string>) =>
-    (await (await trends(new Request("http://test/t", { headers }))).json()).pestTotals;
+    (await (await trends(get("/t", headers))).json()).pestTotals;
   expect(await read(a)).toEqual([{ pest: "aphids", count: 3 }]);
   expect(await read(b)).toEqual([]);
+});
+
+it("counts a find on the reader's own calendar day, within a day of UTC", async () => {
+  const who = bearer("a".repeat(24));
+  const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+  await addTrends(post("/t", { today: day(1), deltas: { aphids: 1 } }, who));
+  await addTrends(post("/t", { today: day(-30), deltas: { grub: 1 } }, who));
+  const { dailyTotals } = await (await trends(get(`/t?today=${day(1)}`, who))).json();
+  expect(dailyTotals.slice(-2)).toEqual([
+    { day: day(0), total: 1 },
+    { day: day(1), total: 1 },
+  ]);
 });

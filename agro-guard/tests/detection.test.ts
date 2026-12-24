@@ -41,19 +41,29 @@ describe("session results", () => {
   });
 
   it("alerts only for pests the model is sure about", () => {
-    recordDetections("a", [
+    recordDetections([
       { label: "Bombus terrestris", confidence: 0.99 },
       { label: "aphids", confidence: 0.3 },
     ]);
     expect(getDetections().topPest).toBeNull();
     expect(takeUnsavedCounts()).toEqual({});
-    recordDetections("b", [{ label: "grub", confidence: 0.6 }]);
+    recordDetections([{ label: "grub", confidence: 0.6 }]);
     expect(getDetections().topPest?.label).toBe("grub");
     expect(takeUnsavedCounts()).toEqual({ grub: 1 });
   });
 
+  it("counts a pest once per session in the trends, and samples not at all", () => {
+    recordDetections([{ label: "grub", confidence: 0.6 }], false);
+    expect(takeUnsavedCounts()).toEqual({});
+    resetDetections();
+    recordDetections([{ label: "grub", confidence: 0.6 }]);
+    recordDetections([{ label: "grub", confidence: 0.7 }]);
+    expect(getDetections().stats[0]).toMatchObject({ count: 2, maxConfidence: 0.7 });
+    expect(takeUnsavedCounts()).toEqual({ grub: 1 });
+  });
+
   it("shows the model's own label and score", () => {
-    recordDetections("a", [{ label: "Papilio xuthus", confidence: 0.36 }]);
+    recordDetections([{ label: "Papilio xuthus", confidence: 0.36 }]);
     expect(getDetections().stats).toEqual([
       { label: "Papilio xuthus", maxConfidence: 0.36, count: 1 },
     ]);

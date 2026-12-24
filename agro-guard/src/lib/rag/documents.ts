@@ -5,6 +5,8 @@ export type LibraryDocument = {
   url: string;
   publisher: string;
   licence: string;
+  /** Who wrote it, when the header says so. */
+  credit?: string;
   body: string;
 };
 
@@ -34,6 +36,7 @@ export function parseDocument(raw: string, file: string): LibraryDocument {
     url: fields.get("url")!,
     publisher: fields.get("publisher")!,
     licence: fields.get("licence")!,
+    ...(fields.get("credit") ? { credit: fields.get("credit") } : {}),
     body: match[2].trim(),
   };
 }

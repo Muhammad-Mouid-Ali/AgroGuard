@@ -1,7 +1,7 @@
 import bcrypt from "bcrypt";
-import jwt from "jsonwebtoken";
 import { connectDB } from "@/lib/db";
 import { jsonError } from "@/lib/api-guard";
+import { sessionCookie } from "@/lib/auth-jwt";
 import { clientIp, withinLimit } from "@/lib/rate-limit";
 import User from "@/models/user";
 
@@ -32,12 +32,8 @@ export async function POST(req: Request) {
   const valid = await bcrypt.compare(password, user?.password ?? DUMMY_HASH);
   if (!user || !valid) return jsonError(WRONG, 401);
 
-  const token = jwt.sign({ id: String(user._id), email: user.email }, secret, {
-    expiresIn: "7d",
-  });
-  return Response.json({
-    success: true,
-    token,
-    user: { id: String(user._id), name: user.name, email: user.email },
-  });
+  return Response.json(
+    { user: { name: user.name, email: user.email, guest: false } },
+    { headers: { "Set-Cookie": sessionCookie(user, secret) } }
+  );
 }

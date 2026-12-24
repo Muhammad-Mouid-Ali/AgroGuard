@@ -18,7 +18,7 @@ export const TREATMENT_SYSTEM_PROMPT = `You write pest treatment advice for farm
 
 ${GROUNDING}
 
-Fill each field from the sources. Leave a field as an empty string when the sources do not cover it. "strongerOption" is for chemical control and must repeat any safety instructions the sources give.`;
+Fill each field from the sources. "description" is two or three short sentences on what the pest looks like and the damage it does. Speak to the farmer about the pest, not about the sources. If the sources cover only one member of the group or a close relative, add one short sentence that says which, such as "This advice is for the cotton jassid." When a whole field rests on one source, cite it once, at the end. Leave a field as an empty string when the sources do not cover it. "strongerOption" is for chemical control and must repeat any safety instructions the sources give.`;
 
 export const TREATMENT_SCHEMA = {
   type: "object",

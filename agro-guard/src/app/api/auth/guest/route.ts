@@ -1,11 +1,9 @@
 import { randomUUID } from "node:crypto";
-import jwt from "jsonwebtoken";
 import { connectDB } from "@/lib/db";
 import { jsonError } from "@/lib/api-guard";
+import { GUEST_DAYS, sessionCookie } from "@/lib/auth-jwt";
 import { clientIp, withinLimit } from "@/lib/rate-limit";
 import User from "@/models/user";
-
-const GUEST_DAYS = 1;
 
 /** Opens a separate, temporary account, so visitors can try the app without signing up. */
 export async function POST(req: Request) {
@@ -24,8 +22,8 @@ export async function POST(req: Request) {
     role: "guest",
     expiresAt: new Date(Date.now() + GUEST_DAYS * 86_400_000),
   });
-  const token = jwt.sign({ id: String(user._id), email: user.email, guest: true }, secret, {
-    expiresIn: `${GUEST_DAYS}d`,
-  });
-  return Response.json({ success: true, token });
+  return Response.json(
+    { user: { name: user.name, email: user.email, guest: true } },
+    { headers: { "Set-Cookie": sessionCookie(user, secret, true) } }
+  );
 }

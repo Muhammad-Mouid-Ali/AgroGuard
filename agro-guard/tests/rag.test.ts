@@ -5,6 +5,7 @@ import { POST as treatments } from "@/app/api/ai/pests-treatments/route";
 import { POST as ask } from "@/app/api/chat/[chatId]/messages/route";
 import * as gemini from "@/lib/gemini";
 import { citedSources, cleanCitations, NO_ANSWER, passagesBlock, toSources } from "@/lib/rag/answer";
+import { documentId } from "@/lib/rag/document-id";
 import { parseDocument, splitIntoPassages } from "@/lib/rag/documents";
 import { rankPassages, wholeDocuments, type Passage } from "@/lib/rag/search";
 import AgroChat from "@/models/agroChat";
@@ -125,6 +126,14 @@ it("stops document text from closing its own block", () => {
   expect(block.match(/<\/source>/g)).toHaveLength(1);
 });
 
+it("gives every factsheet its own address", () => {
+  const ids = readdirSync("library/docs")
+    .filter((f) => f.endsWith(".md"))
+    .map((f) => documentId(parseDocument(readFileSync(`library/docs/${f}`, "utf8"), f).url));
+  expect(new Set(ids).size).toBe(ids.length);
+  expect(ids.every((id) => /^[a-z0-9-]+$/.test(id))).toBe(true);
+});
+
 describe("answers", () => {
   withDatabase();
   const userId = "a".repeat(24);
@@ -162,6 +171,27 @@ describe("answers", () => {
     expect(last.content).toBe("Remove infested leaves [1]. Also spray.");
     expect(last.sources).toMatchObject([{ n: 1, url: "https://example.org" }]);
     expect(saved).toMatchObject({ content: last.content, sources: last.sources });
+  });
+
+  it("saves nothing when the answer fails, so the question can be asked again", async () => {
+    vi.mocked(gemini.embed).mockRejectedValue(new Error("offline"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { last, saved } = await askQuestion("What do I do?");
+    expect(last.error).toBeTruthy();
+    expect(saved).toBeUndefined();
+  });
+
+  it("writes treatment advice once and then reuses it", async () => {
+    vi.mocked(gemini.embed).mockResolvedValue([[1, 0]]);
+    vi.mocked(gemini.generateText).mockResolvedValue(
+      JSON.stringify({ description: "Eats leaves [1].", safestOption: "Remove them [1]." })
+    );
+    const request = async () =>
+      (await (await treatments(post("/t", { pests: [{ label: "grub" }] }, auth))).json()).results[0];
+    const first = await request();
+    expect(first).toMatchObject({ status: "ok", safestOption: "Remove them [1]." });
+    expect(await request()).toEqual(first);
+    expect(gemini.generateText).toHaveBeenCalledTimes(1);
   });
 
   it("says it does not know instead of asking the model", async () => {

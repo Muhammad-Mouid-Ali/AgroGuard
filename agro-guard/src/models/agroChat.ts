@@ -27,6 +27,8 @@ const agroChatSchema = new mongoose.Schema(
     messages: { type: [chatMessageSchema], default: [] },
     /** Denormalized for fast list sorting (last user or assistant message time). */
     lastMessageAt: { type: Date, default: Date.now },
+    /** Set for guests only: MongoDB deletes the document after this time. */
+    expiresAt: { type: Date, expires: 0 },
   },
   { timestamps: true }
 );

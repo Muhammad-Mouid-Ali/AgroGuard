@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import mongoose from "mongoose";
-import { guard } from "@/lib/api-guard";
+import { guard, jsonError } from "@/lib/api-guard";
 import AgroChat from "@/models/agroChat";
 
 type RouteCtx = { params: Promise<{ chatId: string }> };
@@ -39,4 +39,13 @@ export async function GET(req: Request, ctx: RouteCtx) {
       lastMessageAt: c.lastMessageAt,
     },
   });
+}
+
+export async function DELETE(req: Request, ctx: RouteCtx) {
+  const auth = await guard(req);
+  if ("response" in auth) return auth.response;
+  const { chatId } = await ctx.params;
+  if (!mongoose.Types.ObjectId.isValid(chatId)) return jsonError("Not found", 404);
+  const { deletedCount } = await AgroChat.deleteOne({ _id: chatId, userId: auth.user.id });
+  return deletedCount ? Response.json({ success: true }) : jsonError("Not found", 404);
 }

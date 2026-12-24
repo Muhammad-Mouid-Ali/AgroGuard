@@ -10,6 +10,16 @@ const SIZE = 1024;
 
 export type LabelledBox = Box & { label: string };
 
+/**
+ * Two threads took about 1.1 s a photo where one took 1.9 s. Threads need the isolation headers
+ * from next.config.ts. iPhones and iPads stay on one thread, where shared memory can run out.
+ */
+function threadCount(): number {
+  const apple = /iPhone|iPad|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
+  if (!globalThis.crossOriginIsolated || apple) return 1;
+  return Math.min(4, Math.max(1, Math.floor((navigator.hardwareConcurrency || 2) / 2)));
+}
+
 let loading: Promise<{ ort: typeof import("onnxruntime-web/wasm"); session: InferenceSession }> | null =
   null;
 
@@ -18,7 +28,7 @@ export function loadPestModel() {
   loading ??= (async () => {
     const ort = await import("onnxruntime-web/wasm");
     ort.env.wasm.wasmPaths = "/ort/";
-    ort.env.wasm.numThreads = 1;
+    ort.env.wasm.numThreads = threadCount();
     // Runs the model in a worker, so the page stays responsive.
     ort.env.wasm.proxy = true;
     const session = await ort.InferenceSession.create(MODEL_URL, {

@@ -4,6 +4,7 @@ import { geminiConfigured, geminiErrorMessage, generateText } from "@/lib/gemini
 import { citedSources, cleanCitations, passagesBlock, toSources, type Source } from "@/lib/rag/answer";
 import { searchLibrary } from "@/lib/rag/library";
 import { speciesInfo } from "@/lib/species";
+import AdviceCache from "@/models/adviceCache";
 
 const FIELDS = [
   "description",
@@ -20,6 +21,7 @@ export type PestTreatment = Record<(typeof FIELDS)[number], string> & {
 };
 
 const MAX_PESTS = 6;
+const CACHE_DAYS = 14;
 const NOT_COVERED =
   "The library has no trusted document on this pest yet. Please ask your local agricultural extension office.";
 
@@ -40,7 +42,21 @@ async function treatmentFor(label: string): Promise<PestTreatment> {
   if (info.role === "helpful") {
     return empty(label, "helpful", `${info.name} is helpful: ${info.note} Do not treat it.`);
   }
-  const hits = await searchLibrary(`How to control ${info.name} (${label}) on crops`);
+  const cacheKey = label.toLowerCase();
+  const cached = await AdviceCache.findById(cacheKey).lean<{ advice: PestTreatment }>();
+  if (cached) return { ...cached.advice, label };
+
+  const advice = await writeAdvice(label, info.name);
+  await AdviceCache.updateOne(
+    { _id: cacheKey },
+    { $set: { advice, expiresAt: new Date(Date.now() + CACHE_DAYS * 86_400_000) } },
+    { upsert: true }
+  );
+  return advice;
+}
+
+async function writeAdvice(label: string, name: string): Promise<PestTreatment> {
+  const hits = await searchLibrary(`How to control ${name} (${label}) on crops`);
   if (!hits.length) {
     return empty(label, "no-source", NOT_COVERED);
   }
@@ -51,7 +67,7 @@ async function treatmentFor(label: string): Promise<PestTreatment> {
       contents: [
         {
           role: "user",
-          parts: [{ text: `${passagesBlock(hits)}\n\nPest: ${info.name} (${label})` }],
+          parts: [{ text: `${passagesBlock(hits)}\n\nPest: ${name} (${label})` }],
         },
       ],
     })

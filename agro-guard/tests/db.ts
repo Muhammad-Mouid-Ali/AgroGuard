@@ -26,3 +26,11 @@ export function post(url: string, body: unknown, headers: Record<string, string>
     body: JSON.stringify(body),
   });
 }
+
+export const get = (url: string, headers: Record<string, string> = {}) =>
+  new Request(`http://test${url}`, { headers });
+
+/** The session a response opened, as request headers. */
+export const cookieFrom = (res: Response) => ({
+  Cookie: res.headers.get("set-cookie")!.split(";")[0],
+});

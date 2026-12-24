@@ -5,6 +5,7 @@
  */
 import mongoose from "mongoose";
 import { connectDB } from "../src/lib/db";
+import AdviceCache from "../src/models/adviceCache";
 import LibraryPassage from "../src/models/libraryPassage";
 import { embedInBatches, passageText, readLibrary } from "./library-files";
 
@@ -24,6 +25,8 @@ async function main() {
   const { deletedCount } = await LibraryPassage.deleteMany({
     _id: { $nin: passages.map((p) => p._id) },
   });
+  // Saved advice may rest on documents or instructions that have changed.
+  await AdviceCache.deleteMany({});
   console.log(`Library: ${passages.length} passages, ${fresh.length} new, ${deletedCount} removed`);
 }
 
