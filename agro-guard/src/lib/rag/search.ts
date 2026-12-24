@@ -50,6 +50,22 @@ function bm25(queryTokens: string[], docs: string[][]): number[] {
   return scores;
 }
 
+/** How well the exact words of a question match each passage. */
+export function wordScores(
+  query: string,
+  passages: Pick<Passage, "title" | "section" | "text">[]
+): number[] {
+  return bm25(
+    tokens(query),
+    passages.map((p) => tokens(`${p.title} ${p.section} ${p.text}`))
+  );
+}
+
+/** Similarity of two unit-length vectors. */
+export function cosine(a: number[], b: number[]): number {
+  return a.reduce((sum, x, i) => sum + x * b[i], 0);
+}
+
 /** 1-based rank per item; items scoring 0 or less get none. */
 function ranks(scores: number[]): Map<number, number> {
   const order = scores
@@ -70,18 +86,11 @@ export function rankPassages(
   limit = 5,
   minSimilarity = MIN_SIMILARITY
 ): Hit[] {
-  const similarity = passages.map((p) =>
-    p.embedding.reduce((sum, x, i) => sum + x * queryEmbedding[i], 0)
-  );
+  const similarity = passages.map((p) => cosine(p.embedding, queryEmbedding));
   if (!passages.length || Math.max(...similarity) < minSimilarity) return [];
 
   const byMeaning = ranks(similarity);
-  const byWords = ranks(
-    bm25(
-      tokens(query),
-      passages.map((p) => tokens(`${p.title} ${p.section} ${p.text}`))
-    )
-  );
+  const byWords = ranks(wordScores(query, passages));
   const fused = (i: number) =>
     [byMeaning.get(i), byWords.get(i)].reduce<number>(
       (sum, r) => sum + (r ? 1 / (RRF_K + r) : 0),

@@ -61,3 +61,6 @@ next-env.d.ts
 
 src/model-backend/logs.txt
 public/ort/
+
+# Saved results of npm run eval
+.cache/

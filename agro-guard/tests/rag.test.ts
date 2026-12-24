@@ -1,3 +1,4 @@
+import { readdirSync, readFileSync } from "node:fs";
 import jwt from "jsonwebtoken";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { POST as treatments } from "@/app/api/ai/pests-treatments/route";
@@ -49,6 +50,26 @@ describe("documents", () => {
     expect(parts.slice(1).every((p) => p.section === "Two")).toBe(true);
     expect(parts.slice(1).map((p) => p.text).join(" ")).toBe(long);
     expect(Math.max(...parts.map((p) => p.text.split(/\s+/).length))).toBeLessThanOrEqual(180);
+  });
+});
+
+describe("the library itself", () => {
+  const files = readdirSync("library/docs").filter((f) => f.endsWith(".md"));
+
+  it("has an open licence, a source and usable text in every document", () => {
+    expect(files.length).toBeGreaterThan(100);
+    for (const file of files) {
+      const doc = parseDocument(readFileSync(`library/docs/${file}`, "utf8"), file);
+      expect(doc.licence, file).toMatch(/^CC BY(-SA)? \d/);
+      expect(splitIntoPassages(doc.body).map((p) => p.section), file).toContain("Management");
+    }
+  });
+
+  it("holds every document that the test questions expect", () => {
+    const questions = JSON.parse(readFileSync("library/test-questions.json", "utf8"));
+    for (const name of questions.flatMap((q: { documents: string[] }) => q.documents)) {
+      expect(files.some((f) => f.startsWith(`${name}-`)), name).toBe(true);
+    }
   });
 });
 

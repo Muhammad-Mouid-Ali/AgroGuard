@@ -39,19 +39,47 @@ pip install -r requirements.txt
 uvicorn app:app              # set MODEL_BACKEND_URL=http://127.0.0.1:8000
 ```
 
-## Add a document to the library
+## The document library
 
-Add a Markdown file to `library/docs` with this header, then run `npm run ingest`. A document
-without a source or licence is refused.
+`library/docs` holds 108 factsheets from [Plantwise](https://www.plantwise.org), a programme led
+by CABI. Most cover pests and diseases of cotton, rice, vegetables, fruit and pulses in Pakistan,
+India, Nepal and Bangladesh. Each file names its authors and links to the original PDF. The
+sheets are © CAB International and shared under
+[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), and these copies keep that
+licence. Photos and contact details were left out.
+
+Most sheets were written between 2011 and 2015. Some of the pesticides they name may no longer be
+approved, so the assistant is told to give the country and year with every dose and to ask the
+reader to check.
+
+To add a document, put a Markdown file in `library/docs` with this header and run
+`npm run ingest`. A document without a source or licence is refused.
 
 ```
 ---
-title: Cotton jassid
+title: Cotton jassid (Pakistan, 2013)
 url: https://…
 publisher: CABI Plantwise
 licence: CC BY-SA 4.0
 ---
 ```
+
+`scripts/plantwise_to_md.py` turns Plantwise PDFs into this format.
+
+## How well the search works
+
+`library/test-questions.json` has 42 questions: 32 that the library can answer, two of them in
+Urdu, and 10 that it cannot. `npm run eval` scores the search on them.
+
+| Search | Right document first | Right document in top 5 |
+| --- | --- | --- |
+| Exact words only | 24 of 32 | 29 of 32 |
+| Exact words and meaning, as the app uses | not measured yet | not measured yet |
+
+Exact words fail on both Urdu questions, which is what the search by meaning is for. The cutoff
+for "I do not know" (0.62) is a first guess until `npm run eval` has been run with a Gemini key.
+`npm run eval -- --answers` also checks full answers for citations and for doses that are not in
+the documents.
 
 ## Tests
 
