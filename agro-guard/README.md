@@ -3,6 +3,11 @@
 Finds crop pests in photos, videos and live camera views, and answers farming questions from
 a library of trusted documents.
 
+![A photo of a cotton jassid marked "Not sure: Leafhopper? 48%"](docs/detection.jpg)
+
+*The jassid is a leafhopper, so the guess is right, but at 48% the app says it is not sure.
+Photo: Surender Dalal, CC BY, from the Plantwise cotton jassid factsheet.*
+
 ## What it does
 
 - **Pest detection.** A YOLOv8 nano model with 102 pest classes runs in the browser through
@@ -38,6 +43,20 @@ python -m venv venv && source venv/bin/activate
 pip install -r requirements.txt
 uvicorn app:app              # set MODEL_BACKEND_URL=http://127.0.0.1:8000
 ```
+
+## Put it online
+
+The app runs on the free plans of Vercel and MongoDB Atlas.
+
+1. In Vercel, import this repository and set **Root Directory** to `agro-guard`.
+2. Under **Environment Variables**, add `GEMINI_API_KEY` and `JWT_SECRET` (long random text),
+   then deploy. This first build fails, because there is no database yet.
+3. Under **Storage**, add MongoDB Atlas with the free plan and connect it to the project. This
+   sets `MONGODB_URI`.
+4. Deploy again. The build loads the document library first, then builds the app.
+
+Visitors can open the app without an account. Guest accounts are separate from each other and
+are deleted after a day, and all guests together share a daily limit on the AI features.
 
 ## The document library
 
@@ -93,6 +112,9 @@ cd src/model-backend && pip install pytest httpx soundfile && python -m pytest
 
 - The image model's stored scores are mAP50 0.565 and mAP50-95 0.352. They come from the
   validation set, not a separate test set.
+- The image model is weak on photos unlike its training data. In a small check on photos from the
+  Plantwise factsheets, six got a score of 50% or more, and only one of those was named correctly.
+  Two of the six were diseased fruit or leaves with no insect. Treat its answers as a hint.
 - The image model knows pests only. It has no class for helpful insects, so it can label a
   ladybird or a bee as a pest.
 - The 50% limit for "not sure" was chosen by hand and is not calibrated.

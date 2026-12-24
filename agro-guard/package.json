@@ -10,7 +10,7 @@
     "postinstall": "node scripts/copy-ort.mjs",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "ingest": "tsx --env-file=.env.local scripts/ingest.ts",
+    "ingest": "tsx --env-file-if-exists=.env.local scripts/ingest.ts",
     "eval": "tsx --env-file-if-exists=.env.local scripts/eval.ts"
   },
   "dependencies": {
