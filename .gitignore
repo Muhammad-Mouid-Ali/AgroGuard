@@ -1,0 +1,28 @@
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.ipynb_checkpoints/
+
+# Node
+node_modules/
+dist/
+build/
+
+# Datasets, training output and model weights
+data/
+runs/
+*.pt
+*.pth
+*.onnx
+
+# OS and editors
+.DS_Store
+.vscode/
+.idea/
