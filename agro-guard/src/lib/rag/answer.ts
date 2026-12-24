@@ -13,7 +13,8 @@ export type Source = {
 export const NO_ANSWER =
   "I could not find this in my library of trusted documents, so I would rather not guess. Please ask your local agricultural extension office, or try naming the crop and the pest.";
 
-const CITATION = /\s?\[(\d+(?:\s*,\s*\d+)*)\]/g;
+/** [1] or [1, 2]. Urdu answers separate the numbers with "،". */
+const CITATION = /\s?\[(\d+(?:\s*[,،]\s*\d+)*)\]/g;
 
 export function toSources(hits: Hit[]): Source[] {
   return hits.map(({ passage: p }, i) => ({
@@ -40,7 +41,7 @@ export function passagesBlock(hits: Hit[]): string {
 export function cleanCitations(text: string, sourceCount: number): string {
   return text.replace(CITATION, (whole, list: string) => {
     const valid = list
-      .split(",")
+      .split(/[,،]/)
       .map((s) => Number(s.trim()))
       .filter((n) => n >= 1 && n <= sourceCount);
     if (!valid.length) return "";
@@ -51,7 +52,7 @@ export function cleanCitations(text: string, sourceCount: number): string {
 /** Only the sources an answer actually cites. */
 export function citedSources(text: string, sources: Source[]): Source[] {
   const used = new Set(
-    [...text.matchAll(CITATION)].flatMap((m) => m[1].split(",").map(Number))
+    [...text.matchAll(CITATION)].flatMap((m) => m[1].split(/[,،]/).map(Number))
   );
   return sources.filter((s) => used.has(s.n));
 }

@@ -33,7 +33,7 @@ export async function POST(req: Request) {
 
   const subject = `Crop: ${crops.join(" or ") || "unknown"}. Disease: ${diseases.join(" or ") || "none found"}.`;
   try {
-    const hits = await searchLibrary(`Managing disease. ${subject}`, 6);
+    const hits = await searchLibrary(`Managing disease. ${subject}`);
     if (!hits.length) return Response.json({ markdown: NO_ANSWER, sources: [] });
     const all = toSources(hits);
     const markdown = cleanCitations(

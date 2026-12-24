@@ -8,16 +8,19 @@ export type Passage = {
   licence: string;
   section: string;
   text: string;
+  /** Place of the passage within its document. */
+  position: number;
   embedding: number[];
 };
 
 export type Hit = { passage: Passage; similarity: number };
 
 /**
- * Below this cosine similarity a passage does not count as relevant.
- * Set from `npm run eval`, which prints scores for questions the library cannot answer.
+ * Below this cosine similarity a passage does not count as relevant. In `npm run eval`
+ * the closest passage scored 0.69 or more for every question the library can answer, and
+ * 0.67 or less for every question it cannot.
  */
-export const MIN_SIMILARITY = Number(process.env.RAG_MIN_SIMILARITY ?? 0.62);
+export const MIN_SIMILARITY = Number(process.env.RAG_MIN_SIMILARITY ?? 0.68);
 const RRF_K = 60;
 
 const STOP_WORDS = new Set(
@@ -103,4 +106,32 @@ export function rankPassages(
     .sort((x, y) => y.score - x.score)
     .slice(0, limit)
     .map(({ passage, similarity }) => ({ passage, similarity }));
+}
+
+/**
+ * The documents behind the best passages, each as one hit with its full text. The factsheets
+ * are about 350 words, and a passage that describes a pest is no use without the part of the
+ * same sheet that says how to control it.
+ */
+export function wholeDocuments(hits: Hit[], passages: Passage[], limit: number): Hit[] {
+  const urls = [...new Set(hits.map((h) => h.passage.url))].slice(0, limit);
+  return urls.map((url) => {
+    const parts = passages.filter((p) => p.url === url).sort((a, b) => a.position - b.position);
+    const text = parts
+      .map((p, i) =>
+        p.section && p.section !== parts[i - 1]?.section ? `${p.section}\n${p.text}` : p.text
+      )
+      .join("\n\n");
+    const best = hits.find((h) => h.passage.url === url)!;
+    return { similarity: best.similarity, passage: { ...best.passage, section: "", text } };
+  });
+}
+
+const PASSAGES_RANKED = 10;
+export const DOCUMENTS_USED = 4;
+
+/** The documents to answer a question from. Empty when nothing is close enough. */
+export function findDocuments(query: string, queryEmbedding: number[], passages: Passage[]): Hit[] {
+  const hits = rankPassages(query, queryEmbedding, passages, PASSAGES_RANKED);
+  return wholeDocuments(hits, passages, DOCUMENTS_USED);
 }

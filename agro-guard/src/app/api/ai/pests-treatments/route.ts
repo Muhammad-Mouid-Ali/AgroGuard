@@ -1,7 +1,7 @@
 import { guard, jsonError, LIMITS } from "@/lib/api-guard";
 import { TREATMENT_SCHEMA, TREATMENT_SYSTEM_PROMPT } from "@/lib/agro-prompts";
 import { geminiConfigured, geminiErrorMessage, generateText } from "@/lib/gemini";
-import { cleanCitations, passagesBlock, toSources, type Source } from "@/lib/rag/answer";
+import { citedSources, cleanCitations, passagesBlock, toSources, type Source } from "@/lib/rag/answer";
 import { searchLibrary } from "@/lib/rag/library";
 import { speciesInfo } from "@/lib/species";
 
@@ -20,6 +20,8 @@ export type PestTreatment = Record<(typeof FIELDS)[number], string> & {
 };
 
 const MAX_PESTS = 6;
+const NOT_COVERED =
+  "The library has no trusted document on this pest yet. Please ask your local agricultural extension office.";
 
 function empty(label: string, status: PestTreatment["status"], description: string) {
   return {
@@ -38,13 +40,9 @@ async function treatmentFor(label: string): Promise<PestTreatment> {
   if (info.role === "helpful") {
     return empty(label, "helpful", `${info.name} is helpful: ${info.note} Do not treat it.`);
   }
-  const hits = await searchLibrary(`How to control ${info.name} (${label}) on crops`, 6);
+  const hits = await searchLibrary(`How to control ${info.name} (${label}) on crops`);
   if (!hits.length) {
-    return empty(
-      label,
-      "no-source",
-      "The library has no trusted document on this pest yet. Please ask your local agricultural extension office."
-    );
+    return empty(label, "no-source", NOT_COVERED);
   }
   const raw = JSON.parse(
     await generateText({
@@ -58,10 +56,13 @@ async function treatmentFor(label: string): Promise<PestTreatment> {
       ],
     })
   );
-  const sources = toSources(hits);
+  const all = toSources(hits);
   const text = Object.fromEntries(
-    FIELDS.map((f) => [f, cleanCitations(String(raw[f] ?? ""), sources.length)])
+    FIELDS.map((f) => [f, cleanCitations(String(raw[f] ?? ""), all.length)])
   ) as Record<(typeof FIELDS)[number], string>;
+  const sources = citedSources(Object.values(text).join("\n"), all);
+  // Close matches in meaning can still be about other pests, and then nothing is cited.
+  if (!sources.length) return empty(label, "no-source", NOT_COVERED);
   return { label, status: "ok", ...text, sources };
 }
 

@@ -1,7 +1,7 @@
 import { connectDB } from "@/lib/db";
 import { embed, EMBEDDING_MODEL } from "@/lib/gemini";
 import LibraryPassage from "@/models/libraryPassage";
-import { rankPassages, type Hit, type Passage } from "./search";
+import { findDocuments, type Hit, type Passage } from "./search";
 
 const CACHE_MS = 10 * 60 * 1000;
 let cache: { at: number; passages: Passage[] } | null = null;
@@ -20,10 +20,10 @@ async function loadPassages(): Promise<Passage[]> {
   return passages;
 }
 
-/** Finds the passages that best answer a question. Empty when nothing fits. */
-export async function searchLibrary(query: string, limit = 5): Promise<Hit[]> {
+/** Finds the documents that best answer a question. Empty when nothing fits. */
+export async function searchLibrary(query: string): Promise<Hit[]> {
   const passages = await loadPassages();
   if (!passages.length) return [];
   const [vector] = await embed([query], "query");
-  return rankPassages(query, vector, passages, limit);
+  return findDocuments(query, vector, passages);
 }

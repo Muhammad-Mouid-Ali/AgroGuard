@@ -8,6 +8,8 @@ a library of trusted documents.
 *The jassid is a leafhopper, so the guess is right, but at 48% the app says it is not sure.
 Photo: Surender Dalal, CC BY, from the Plantwise cotton jassid factsheet.*
 
+![An answer about cotton jassids that cites the Plantwise factsheet it came from](docs/assistant.jpg)
+
 ## What it does
 
 - **Pest detection.** A YOLOv8 nano model with 102 pest classes runs in the browser through
@@ -88,17 +90,31 @@ licence: CC BY-SA 4.0
 ## How well the search works
 
 `library/test-questions.json` has 42 questions: 32 that the library can answer, two of them in
-Urdu, and 10 that it cannot. `npm run eval` scores the search on them.
+Urdu (one in Urdu script, one in Roman letters), and 10 that it cannot. `npm run eval` scores the search on them.
 
-| Search | Right document first | Right document in top 5 |
+| Search | Right document first | Right document in top 4 |
 | --- | --- | --- |
 | Exact words only | 24 of 32 | 29 of 32 |
-| Exact words and meaning, as the app uses | not measured yet | not measured yet |
+| Meaning only | 30 of 32 | 32 of 32 |
+| Both, as the app uses | 31 of 32 | 32 of 32 |
 
-Exact words fail on both Urdu questions, which is what the search by meaning is for. The cutoff
-for "I do not know" (0.62) is a first guess until `npm run eval` has been run with a Gemini key.
-`npm run eval -- --answers` also checks full answers for citations and for doses that are not in
-the documents.
+The app hands the top 4 documents to Gemini. When nothing in the library is closer than a set
+cutoff (0.68), it says it does not know and Gemini is not asked. That cutoff was set on these 42
+questions, so it was then checked on 20 new ones in `library/check-questions.json`: 12 the
+library can answer and 8 it cannot. It made the right choice on all 20, and the right document
+was in the top 4 for all 12. The margin is narrow, so some real questions will be declined.
+
+`npm run eval -- --answers` checks full answers, and compares them with Gemini answering the same
+questions without the library:
+
+| | With the library | Gemini alone |
+| --- | --- | --- |
+| Declines the 10 questions that have no document | 10 of 10 | not checked |
+| Answers that cite a source | 32 of 32 | not asked to |
+| Replies with a dose that is not in the documents found | 0 of 32 | 21 of 32 |
+
+A dose from Gemini alone is not always wrong, but the reader cannot trace it. These counts do
+not prove that every answer is right. No farming expert has checked them.
 
 ## Tests
 

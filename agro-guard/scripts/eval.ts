@@ -1,5 +1,6 @@
 /**
- * Scores the library search on library/test-questions.json.
+ * Scores the library search on library/test-questions.json, or on another file of questions
+ * named as the last argument.
  *
  *   npm run eval -- --words     exact-word search only, no key needed
  *   npm run eval                all search methods and the "I do not know" cutoff
@@ -13,7 +14,9 @@ import { generateText } from "../src/lib/gemini";
 import { cleanCitations, passagesBlock } from "../src/lib/rag/answer";
 import {
   cosine,
+  DOCUMENTS_USED,
   MIN_SIMILARITY,
+  findDocuments,
   rankPassages,
   wordScores,
   type Passage,
@@ -24,8 +27,12 @@ type Question = { question: string; documents: string[] };
 type Row = Passage & { file: string };
 
 const CACHE = ".cache/embeddings.json";
-const TOP = 5;
-const questions: Question[] = JSON.parse(readFileSync("library/test-questions.json", "utf8"));
+/** Documents handed to Gemini for each question. */
+const TOP = DOCUMENTS_USED;
+const AT_ONCE = 6;
+const questions: Question[] = JSON.parse(
+  readFileSync(process.argv.slice(2).find((a) => a.endsWith(".json")) ?? "library/test-questions.json", "utf8")
+);
 const answerable = questions.filter((q) => q.documents.length);
 const passages: Row[] = readLibrary().map((p) => ({ ...p, id: p._id, embedding: [] }));
 
@@ -37,7 +44,10 @@ const isRight = (q: Question, p: Passage) =>
   q.documents.some((d) => (p as Row).file.startsWith(`${d}-`));
 
 function reportSearch(name: string, search: (q: Question) => Passage[]) {
-  const places = answerable.map((q) => search(q).findIndex((p) => isRight(q, p)));
+  const places = answerable.map((q) => {
+    const files = [...new Map(search(q).map((p) => [p.url, p])).values()];
+    return files.findIndex((p) => isRight(q, p));
+  });
   const first = places.filter((i) => i === 0).length;
   const top = places.filter((i) => i >= 0 && i < TOP).length;
   console.log(
@@ -98,9 +108,18 @@ function reportCutoff(rows: Closest[]) {
   );
 }
 
+/** "3 litres" and "3 liter" count as the same dose, and so do "1 kilogram" and "1 kg". */
+const plainUnits = (text: string) =>
+  text
+    .toLowerCase()
+    .replace(/\s/g, "")
+    .replace(/liter/g, "litre")
+    .replace(/(litre|gram)s/g, "$1")
+    .replace(/millilitre/g, "ml")
+    .replace(/kilogram/g, "kg");
 const DOSE = /\d+(?:[.,]\d+)*\s?(?:ml|millilitres?|l|litres?|g|gm|grams?|kg|%)(?![a-z])/gi;
 const doses = (text: string) =>
-  [...text.matchAll(DOSE)].map((m) => m[0].toLowerCase().replace(/\s/g, ""));
+  [...text.matchAll(DOSE)].map((m) => plainUnits(m[0]));
 const PLAIN_PROMPT = "You are a farming assistant. Help farmers with pests, crop diseases and safe treatment.";
 
 async function reportAnswers(vectors: number[][]) {
@@ -110,34 +129,40 @@ async function reportAnswers(vectors: number[][]) {
   const strayDoses = { library: 0, plain: 0 };
   const log: object[] = [];
 
-  for (const [i, q] of questions.entries()) {
+  const score = async (q: Question, i: number) => {
     const ask = (system: string, text: string) =>
       patiently(() => generateText({ system, contents: [{ role: "user", parts: [{ text }] }] }));
-    const hits = rankPassages(q.question, vectors[i], passages, TOP);
-    const plain = await ask(PLAIN_PROMPT, q.question);
+    const hits = findDocuments(q.question, vectors[i], passages);
+    const [plain, raw] = await Promise.all([
+      ask(PLAIN_PROMPT, q.question),
+      hits.length ? ask(CHAT_SYSTEM_PROMPT, `${passagesBlock(hits)}\n\nQuestion: ${q.question}`) : "",
+    ]);
     let answer = "";
     if (hits.length) {
-      const raw = await ask(CHAT_SYSTEM_PROMPT, `${passagesBlock(hits)}\n\nQuestion: ${q.question}`);
       answer = cleanCitations(raw, hits.length);
       answered++;
       if (/\[\d/.test(answer)) cited++;
     } else if (!q.documents.length) {
       declined++;
     }
-    const supplied = hits.map((h) => h.passage.text).join(" ").toLowerCase().replace(/\s/g, "");
-    const stray = (text: string) => doses(text).filter((d) => !supplied.includes(d));
+    const supplied = hits.map((h) => h.passage.text).join(" ");
+    const stray = (text: string) => doses(text).filter((d) => !plainUnits(supplied).includes(d));
     if (stray(answer).length) strayDoses.library++;
-    if (stray(plain).length) strayDoses.plain++;
-    log.push({ question: q.question, answer, plain, stray: stray(answer), sources: hits.map((h) => h.passage.title) });
+    if (hits.length && stray(plain).length) strayDoses.plain++;
+    log[i] = { question: q.question, answer, plain, stray: stray(answer), sources: hits.map((h) => h.passage.title) };
+  };
+  for (let i = 0; i < questions.length; i += AT_ONCE) {
+    await Promise.all(questions.slice(i, i + AT_ONCE).map((q, j) => score(q, i + j)));
+    console.log(`Answered ${Math.min(i + AT_ONCE, questions.length)} of ${questions.length}`);
   }
   writeFileSync(".cache/answers.json", JSON.stringify(log, null, 2));
 
   const without = questions.length - answerable.length;
   console.log(`\nDeclined without asking Gemini, of questions with no document: ${percent(declined, without)}`);
   console.log(`Answers with at least one citation: ${percent(cited, answered)}`);
-  console.log(`Replies with a dose that is not in the passages found:`);
+  console.log(`Replies with a dose that is not in the documents found:`);
   console.log(`    with the library:    ${percent(strayDoses.library, answered)}`);
-  console.log(`    Gemini on its own:   ${percent(strayDoses.plain, questions.length)}`);
+  console.log(`    Gemini on its own:   ${percent(strayDoses.plain, answered)}`);
   console.log("Every answer is in .cache/answers.json. Read them: these counts do not prove an answer is correct.");
 }
 
@@ -157,7 +182,7 @@ async function main() {
 
   reportSearch("Meaning", (q) => byScore(similarity(q)));
   reportSearch("Both (used)", (q) =>
-    rankPassages(q.question, vectorOf(q), passages, TOP, 0).map((h) => h.passage)
+    rankPassages(q.question, vectorOf(q), passages, passages.length, 0).map((h) => h.passage)
   );
   reportCutoff(
     questions.map((q) => ({

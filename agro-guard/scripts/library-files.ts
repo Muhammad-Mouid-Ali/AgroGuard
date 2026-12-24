@@ -15,8 +15,8 @@ export function readLibrary() {
     .filter((f) => f.endsWith(".md"))
     .flatMap((file) => {
       const { body, ...source } = parseDocument(readFileSync(`${DIR}/${file}`, "utf8"), file);
-      return splitIntoPassages(body).map((p) => {
-        const row = { ...source, ...p, embeddingModel: EMBEDDING_MODEL };
+      return splitIntoPassages(body).map((p, position) => {
+        const row = { ...source, ...p, position, embeddingModel: EMBEDDING_MODEL };
         const _id = createHash("sha256").update(JSON.stringify(row)).digest("hex").slice(0, 24);
         return { _id, file: file.replace(/\.md$/, ""), ...row };
       });

@@ -30,6 +30,12 @@ type ChatMessage = {
   sources?: Source[];
 };
 
+const EXAMPLES = [
+  "Tiny green insects jump off my cotton leaves. What should I do?",
+  "How do I stop mealybugs climbing my mango trees?",
+  "کپاس پر سفید مکھی کا علاج کیا ہے؟",
+];
+
 type DoneEvent = { content?: string; sources?: Source[] };
 
 function parseSseBuffer(
@@ -117,7 +123,7 @@ function AssistantMessageContent({
     return <AssistantStreamingPlaceholder />;
   }
   return (
-    <div className={assistantMarkdownClass}>
+    <div className={assistantMarkdownClass} dir="auto">
       <ReactMarkdown remarkPlugins={[remarkGfm]}>{content}</ReactMarkdown>
     </div>
   );
@@ -194,8 +200,9 @@ export default function AgroChatApp() {
     if (ready && token) void loadChats();
   }, [ready, token, loadChats]);
 
-  const newChat = async () => {
-    if (!token) return;
+  /** Opens an empty chat and returns its id, or null when that failed. */
+  const newChat = async (): Promise<string | null> => {
+    if (!token) return null;
     try {
       const res = await fetch("/api/chat", {
         method: "POST",
@@ -217,19 +224,25 @@ export default function AgroChatApp() {
       setActiveChatId(c.id);
       setTitle(c.title);
       setMessages([]);
-      toast.success("New conversation started");
+      return c.id;
     } catch (e) {
       console.error(e);
       toast.error("Could not start a new chat.");
+      return null;
     }
   };
 
-  const sendMessage = async () => {
-    const text = input.trim();
-    if (!text || !activeChatId || !token || sending) return;
+  const sendMessage = async (question = input) => {
+    const text = question.trim();
+    if (!text || !token || sending) return;
 
-    setInput("");
     setSending(true);
+    const chatId = activeChatId ?? (await newChat());
+    if (!chatId) {
+      setSending(false);
+      return;
+    }
+    setInput("");
 
     const userMsg: ChatMessage = {
       role: "user",
@@ -244,7 +257,7 @@ export default function AgroChatApp() {
     ]);
 
     try {
-      const res = await fetch(`/api/chat/${activeChatId}/messages`, {
+      const res = await fetch(`/api/chat/${chatId}/messages`, {
         method: "POST",
         headers: authHeaders(),
         body: JSON.stringify({ content: text }),
@@ -317,7 +330,7 @@ export default function AgroChatApp() {
       void loadChats();
       setChats((prev) =>
         prev.map((c) =>
-          c.id === activeChatId
+          c.id === chatId
             ? {
                 ...c,
                 preview: assembled.slice(0, 80),
@@ -459,13 +472,20 @@ export default function AgroChatApp() {
                 soil health. Answers come from a library of trusted documents and
                 show their sources. When the library has no answer, the assistant says so.
               </p>
-              <button
-                type="button"
-                onClick={() => void newChat()}
-                className="px-8 py-3 rounded-xl bg-gradient-to-r from-tertiary to-primary text-quaternary font-semibold shadow-lg hover:scale-[1.02] transition"
-              >
-                Start your first chat
-              </button>
+              <div className="flex flex-col gap-3">
+                {EXAMPLES.map((example) => (
+                  <button
+                    key={example}
+                    type="button"
+                    dir="auto"
+                    disabled={sending}
+                    onClick={() => void sendMessage(example)}
+                    className="px-5 py-3 rounded-xl bg-white border border-tertiary/40 text-primary hover:border-tertiary transition disabled:opacity-50"
+                  >
+                    {example}
+                  </button>
+                ))}
+              </div>
             </div>
           ) : messages.length === 0 ? (
             <div className="max-w-2xl mx-auto text-center text-secondary py-12">
@@ -528,19 +548,15 @@ export default function AgroChatApp() {
                   void sendMessage();
                 }
               }}
-              disabled={!activeChatId || sending}
-              placeholder={
-                activeChatId
-                  ? "Ask about pests, disease, fertilizer, soil…"
-                  : "Create a chat to begin"
-              }
+              disabled={sending}
+              placeholder="Ask about pests, disease, fertilizer, soil…"
               rows={2}
               className="flex-1 rounded-2xl border-2 border-tertiary/30 px-4 py-3 text-primary placeholder:text-secondary/50 focus:border-tertiary focus:outline-none resize-none disabled:opacity-50"
             />
             <button
               type="button"
               onClick={() => void sendMessage()}
-              disabled={!activeChatId || !input.trim() || sending}
+              disabled={!input.trim() || sending}
               className="shrink-0 px-6 py-3 rounded-2xl bg-gradient-to-r from-tertiary to-primary text-quaternary font-semibold flex items-center gap-2 disabled:opacity-45 disabled:cursor-not-allowed hover:shadow-lg transition"
             >
               {sending ? (

@@ -9,6 +9,7 @@ const libraryPassageSchema = new mongoose.Schema({
   licence: { type: String, required: true },
   section: { type: String, default: "" },
   text: { type: String, required: true },
+  position: { type: Number, required: true },
   embedding: { type: [Number], required: true },
   embeddingModel: { type: String, required: true },
 });

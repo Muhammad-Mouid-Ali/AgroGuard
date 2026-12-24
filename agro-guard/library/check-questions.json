@@ -1,0 +1,22 @@
+[
+  { "question": "My tomato fruits have dark brown rotten patches after cloudy wet weather. What can I do?", "documents": ["late-blight-of-tomatoes", "phytophthora-in-tomato"] },
+  { "question": "Orange beetles are eating the leaves of my young pumpkin plants.", "documents": ["red-pumpkin-beetle-on-vegetables"] },
+  { "question": "My chickpea plants suddenly turn yellow and dry up in patches. Is there a resistant variety?", "documents": ["gram-wilt"] },
+  { "question": "White powder is spreading on my cucumber leaves.", "documents": ["powdery-mildew-of-cucurbits"] },
+  { "question": "How do I stop slugs eating my vegetables at night?", "documents": ["management-of-slugs"] },
+  { "question": "My banana plants stay short with leaves bunched at the top. Can it be cured?", "documents": ["bunchy-top-disease-of-banana"] },
+  { "question": "There are lumps on the roots of my cauliflower.", "documents": ["club-root-of-cole-crops"] },
+  { "question": "How do I use warm water to clean cassava cuttings?", "documents": ["warm-water-treatment-of-cassava-mealybug"] },
+  { "question": "My chilli stems rot near the soil and the plants fall over.", "documents": ["chilli-collar-rot"] },
+  { "question": "Mango flowers are damaged by tiny flies. When do I spray?", "documents": ["mango-midge"] },
+  { "question": "How can I trap fruit flies in my orange orchard?", "documents": ["pheromone-traps-against-fruit-flies-in-citrus", "clean-orchards-to-reduce-asian-fruit-fly"] },
+  { "question": "tamatar ke patton par gol bhoore dhabbe hain, kya karoon?", "documents": ["early-blight-of-tomatoes"] },
+  { "question": "How do I control termites in my house?", "documents": [] },
+  { "question": "When should I sow wheat in Punjab?", "documents": [] },
+  { "question": "My apple trees have scab on the fruit.", "documents": [] },
+  { "question": "How do I vaccinate chickens against Newcastle disease?", "documents": [] },
+  { "question": "How do I control bed bugs?", "documents": [] },
+  { "question": "Which tractor should I buy for ten acres?", "documents": [] },
+  { "question": "How do I treat downy mildew in onion?", "documents": [] },
+  { "question": "What is the best fertilizer for sunflowers?", "documents": [] }
+]

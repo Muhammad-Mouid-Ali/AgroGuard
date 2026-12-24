@@ -12,7 +12,7 @@ ${GROUNDING}
 List cultural, mechanical and biological measures before chemical ones. Reply in the language of the question, in short paragraphs or bullets.`;
 
 /** Turns a follow-up such as "what about in cotton?" into a question that can be searched. */
-export const REWRITE_SYSTEM_PROMPT = `Rewrite the user's last message as one standalone search question in English, using the conversation only to fill in what "it" or "that" refers to. Reply with the question alone.`;
+export const REWRITE_SYSTEM_PROMPT = `Rewrite the user's last message as one standalone search question in English, using the conversation only to fill in what "it" or "that" refers to. Always name the crop and the pest or disease under discussion. If the message starts a new subject, leave the old one out. Reply with the question alone.`;
 
 export const TREATMENT_SYSTEM_PROMPT = `You write pest treatment advice for farmers.
 

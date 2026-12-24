@@ -4,9 +4,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { POST as treatments } from "@/app/api/ai/pests-treatments/route";
 import { POST as ask } from "@/app/api/chat/[chatId]/messages/route";
 import * as gemini from "@/lib/gemini";
-import { cleanCitations, NO_ANSWER, passagesBlock } from "@/lib/rag/answer";
+import { citedSources, cleanCitations, NO_ANSWER, passagesBlock, toSources } from "@/lib/rag/answer";
 import { parseDocument, splitIntoPassages } from "@/lib/rag/documents";
-import { rankPassages, type Passage } from "@/lib/rag/search";
+import { rankPassages, wholeDocuments, type Passage } from "@/lib/rag/search";
 import AgroChat from "@/models/agroChat";
 import LibraryPassage from "@/models/libraryPassage";
 import { connectDB } from "@/lib/db";
@@ -28,6 +28,7 @@ const passage = (id: string, text: string, embedding: number[]): Passage => ({
   licence: "CC BY 4.0",
   section: "",
   text,
+  position: 0,
   embedding,
 });
 
@@ -86,6 +87,24 @@ describe("search", () => {
     expect(hits).toHaveLength(2);
   });
 
+  it("hands over the whole document behind a matching passage, in order", () => {
+    const sheet = (section: string, text: string, position: number) => ({
+      ...passage(`${position}`, text, [1, 0]),
+      url: "https://example.org/jassid",
+      section,
+      position,
+    });
+    const parts = [
+      sheet("Management", "Apply later.", 2),
+      sheet("Symptoms", "Leaves curl.", 0),
+      sheet("Management", "Weed first.", 1),
+    ];
+    const other = { ...passage("rust", "Rust.", [0, 1]), url: "https://example.org/rust" };
+    const [hit, ...rest] = wholeDocuments([{ passage: parts[1], similarity: 0.9 }], [...parts, other], 3);
+    expect(hit.passage.text).toBe("Symptoms\nLeaves curl.\n\nManagement\nWeed first.\n\nApply later.");
+    expect(rest).toEqual([]);
+  });
+
   it("returns nothing when no passage is close enough", () => {
     expect(rankPassages("aphids", [-1, 0], library, 5, 0.5)).toEqual([]);
     expect(rankPassages("aphids", [1, 0], [], 5, 0.5)).toEqual([]);
@@ -96,6 +115,9 @@ it("removes citations to sources that do not exist", () => {
   expect(cleanCitations("Use neem [1]. Spray [7]. Both [2, 9].", 2)).toBe(
     "Use neem [1]. Spray. Both [2]."
   );
+  expect(cleanCitations("نیم کا تیل [1، 9]", 2)).toBe("نیم کا تیل [1]");
+  const sources = toSources(["a", "b"].map((id) => ({ passage: passage(id, "", [1]), similarity: 1 })));
+  expect(citedSources("نیم [1، 2]", sources)).toHaveLength(2);
 });
 
 it("stops document text from closing its own block", () => {
@@ -147,6 +169,15 @@ describe("answers", () => {
     const { last } = await askQuestion("Who won the cricket?");
     expect(last).toMatchObject({ content: NO_ANSWER, sources: [] });
     expect(gemini.streamText).not.toHaveBeenCalled();
+  });
+
+  it("shows no treatment when the documents found are about something else", async () => {
+    vi.mocked(gemini.embed).mockResolvedValue([[1, 0]]);
+    vi.mocked(gemini.generateText).mockResolvedValue(
+      JSON.stringify({ description: "The sources do not cover this pest.", strongerOption: "" })
+    );
+    const res = await treatments(post("/t", { pests: [{ label: "wheat sawfly" }] }, auth));
+    expect((await res.json()).results[0]).toMatchObject({ status: "no-source", sources: [] });
   });
 
   it("gives no treatment for helpful insects or without a source", async () => {
