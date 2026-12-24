@@ -5,6 +5,7 @@ import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import { Upload, Webcam, AudioLines } from "lucide-react";
 import RequireAuth from "@/components/auth/RequireAuth";
+import { SOUND_ENABLED } from "@/lib/features";
 
 export default function VideoMonitoringPage() {
   return (
@@ -21,7 +22,8 @@ export default function VideoMonitoringPage() {
             </h1>
 
             <p className="text-secondary text-lg md:text-xl max-w-2xl leading-relaxed">
-              Choose how you want to monitor pests (photo, video, camera or sound)
+              Choose how you want to monitor pests (
+              {SOUND_ENABLED ? "photo, video, camera or sound" : "photo, video or camera"})
             </p>
 
             <div className="h-1.5 w-52 bg-gradient-to-r from-tertiary to-secondary rounded-full mt-5" />
@@ -54,29 +56,31 @@ export default function VideoMonitoringPage() {
               </Link>
 
               {/* Upload Audio Card */}
-              <Link
-                href="/dashboard?method=audio"
-                className="group bg-white rounded-3xl shadow-lg p-8 border border-tertiary/30
-              hover:shadow-2xl hover:scale-[1.02] hover:border-tertiary transition-all duration-300 ease-out"
-              >
-                <div className="flex flex-col gap-5">
-                  <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-emerald-700 to-green-500 shadow-md flex items-center justify-center">
-                    <AudioLines className="text-white" size={32} />
+              {SOUND_ENABLED && (
+                <Link
+                  href="/dashboard?method=audio"
+                  className="group bg-white rounded-3xl shadow-lg p-8 border border-tertiary/30
+                hover:shadow-2xl hover:scale-[1.02] hover:border-tertiary transition-all duration-300 ease-out"
+                >
+                  <div className="flex flex-col gap-5">
+                    <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-emerald-700 to-green-500 shadow-md flex items-center justify-center">
+                      <AudioLines className="text-white" size={32} />
+                    </div>
+
+                    <h2 className="text-2xl font-bold text-primary group-hover:text-secondary transition-all">
+                      Sound recording
+                    </h2>
+
+                    <p className="text-secondary/80 text-sm leading-relaxed">
+                      Upload a recording and let the sound model listen for 12 insects.
+                    </p>
+
+                    <span className="text-tertiary font-semibold mt-2 group-hover:text-secondary transition-colors">
+                      Select →
+                    </span>
                   </div>
-
-                  <h2 className="text-2xl font-bold text-primary group-hover:text-secondary transition-all">
-                    Sound recording
-                  </h2>
-
-                  <p className="text-secondary/80 text-sm leading-relaxed">
-                    Upload a recording and let the sound model listen for 12 insects.
-                  </p>
-
-                  <span className="text-tertiary font-semibold mt-2 group-hover:text-secondary transition-colors">
-                    Select →
-                  </span>
-                </div>
-              </Link>
+                </Link>
+              )}
 
               {/* Webcam / USB */}
               <Link

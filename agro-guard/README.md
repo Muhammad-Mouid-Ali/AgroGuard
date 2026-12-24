@@ -3,6 +3,8 @@
 Finds crop pests in photos, videos and live camera views, and answers farming questions from
 a library of trusted documents.
 
+**[Try the live demo](https://agro-guard-eight.vercel.app)**. Choose "Try it without an account" on the home page.
+
 ![A photo of a cotton jassid marked "Not sure: Leafhopper? 48%"](docs/detection.jpg)
 
 *The jassid is a leafhopper, so the guess is right, but at 48% the app says it is not sure.
@@ -56,6 +58,9 @@ The app runs on the free plans of Vercel and MongoDB Atlas.
 3. Under **Storage**, add MongoDB Atlas with the free plan and connect it to the project. This
    sets `MONGODB_URI`.
 4. Deploy again. The build loads the document library first, then builds the app.
+
+Sound detection and the crop disease check stay hidden until `MODEL_BACKEND_URL` and
+`CROP_HEALTH_API_KEY` are set.
 
 Visitors can open the app without an account. Guest accounts are separate from each other and
 are deleted after a day, and all guests together share a daily limit on the AI features.

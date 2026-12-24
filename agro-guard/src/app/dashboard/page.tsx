@@ -21,6 +21,7 @@ import {
 import { Suspense } from "react";
 import RequireAuth from "@/components/auth/RequireAuth";
 import Spinner from "@/components/common/spinner";
+import { SOUND_ENABLED } from "@/lib/features";
 
 export default function DashboardPage() {
   return (
@@ -71,7 +72,9 @@ function DashboardContent() {
             </div>
 
             <p className="text-secondary text-lg mt-2">
-              Find pests in photos, videos and sound recordings
+              {SOUND_ENABLED
+                ? "Find pests in photos, videos and sound recordings"
+                : "Find pests in photos, videos and live camera views"}
             </p>
 
             <div className="h-1.5 w-40 bg-gradient-to-r from-tertiary to-secondary rounded-full mt-4" />
@@ -94,7 +97,7 @@ function DashboardContent() {
                 </div>
 
                 {/* Input chosen on the monitoring page */}
-                {method === "audio" ? (
+                {method === "audio" && SOUND_ENABLED ? (
                   <UploadAudio />
                 ) : method === "camera" ? (
                   <CameraDetection />

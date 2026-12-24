@@ -4,6 +4,8 @@ AgroGuard is a crop pest detection project that began as a university final year
 
 This repository is maintained by [Muhammad Mouid Ali](https://github.com/Muhammad-Mouid-Ali), who trained the machine learning models. It contains the model training notebooks and, in [`agro-guard/`](agro-guard/README.md), the web application. The application began as the FYP team's code and has since been improved here.
 
+**[Try the live demo](https://agro-guard-eight.vercel.app)**. Choose "Try it without an account" on the home page.
+
 ## Models
 
 | Task | Model | Dataset | Classes |

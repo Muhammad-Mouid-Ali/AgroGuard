@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import GuestButton from "@/components/auth/GuestButton";
+import { DISEASE_CHECK_ENABLED } from "@/lib/features";
 
 export default function Services() {
   const [isVisible, setIsVisible] = useState(false);
@@ -51,7 +52,7 @@ export default function Services() {
       image: "https://images.unsplash.com/photo-1625246333195-78d9c38ad449?w=800&q=80",
       href: "/crop-disease",
     },
-  ];
+  ].filter((service) => DISEASE_CHECK_ENABLED || service.href !== "/crop-disease");
 
   return (
     <section 

@@ -22,7 +22,7 @@ export async function GET(req: Request) {
       title: c.title,
       lastMessageAt: c.lastMessageAt,
       updatedAt: c.updatedAt,
-      preview: last?.content?.slice(0, 80) ?? "",
+      preview: last?.content?.replace(/[*_#`]/g, "").slice(0, 80) ?? "",
     };
   });
 
