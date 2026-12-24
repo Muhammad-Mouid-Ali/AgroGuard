@@ -5,7 +5,8 @@ import classes from "./pest-classes.json";
 import { letterbox, parseOutput, type Box } from "./yolo-output";
 
 const MODEL_URL = "/models/pest-detector.onnx";
-const SIZE = 640;
+/** Input size the model was trained with. A smaller one lowers its scores. */
+const SIZE = 1024;
 
 export type LabelledBox = Box & { label: string };
 
