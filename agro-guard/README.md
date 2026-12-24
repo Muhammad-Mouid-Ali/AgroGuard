@@ -80,9 +80,8 @@ account, which keeps it.
 
 - **Next.js 16, React 19 and Tailwind CSS**, with the API in the same app and MongoDB for storage.
 - **Sessions** are signed tokens in a cookie that scripts cannot read.
-- **The pest model** runs in a web worker. The site sends the headers that let it use several
-  threads: on one test machine a photo took about 1.1 seconds with two threads and 1.9 with one.
-  iPhones and iPads use one thread.
+- **The pest model** runs in a web worker, so the page stays responsive. A photo took about 1.9
+  seconds on one test machine.
 - **A content security policy** limits pages to the site's own files.
 - **Text you save** is checked field by field on the server, and each query is limited to the
   signed-in user.
