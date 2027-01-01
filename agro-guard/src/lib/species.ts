@@ -1,7 +1,65 @@
 /** What a model label means for a farmer: a common name, and whether it is a pest. */
 
-export type SpeciesInfo = { name: string; role: "pest" | "helpful"; note: string };
+export type SpeciesInfo = {
+  name: string;
+  role: "pest" | "helpful";
+  note: string;
+  /** The kinds a group of the image model stands for. The model cannot tell them apart. */
+  covers?: string;
+};
 
+const group = (name: string, covers: string): SpeciesInfo => ({
+  name,
+  role: "pest",
+  note: "",
+  covers,
+});
+
+/** The 33 groups of the image model, and the IP102 species merged into each one in training. */
+const GROUPS: Record<string, SpeciesInfo> = {
+  aphids: group("Aphids", "cereal, citrus, alfalfa and other aphids"),
+  "armyworm & cutworm": group(
+    "Armyworm or cutworm",
+    "black, large and yellow cutworm, armyworm, beet and cabbage armyworm, tobacco cutworm and flax budworm"
+  ),
+  "blister beetle": group("Blister beetle", "several kinds of blister beetle"),
+  butterfly: group(
+    "Cabbage white or swallowtail butterfly",
+    "cabbage white and citrus swallowtail, whose caterpillars eat leaves"
+  ),
+  "clearwing moth": group("Clearwing moth", "clearwing moths whose larvae bore into stems"),
+  "flower beetle": group("White-spotted flower chafer", ""),
+  "fruit fly": group("Fruit fly", "oriental, Chinese citrus and Japanese orange fruit flies"),
+  "fruit piercing moth": group("Fruit-piercing moth", ""),
+  "grapevine moth": group("Vine hawk-moth", ""),
+  "leafhopper & planthopper": group(
+    "Leafhopper or planthopper",
+    "leafhoppers (jassids), brown, white-backed and small brown planthopper, and mango hopper"
+  ),
+  leafminer: group("Leafminer", "citrus leafminer and cereal leafminer fly"),
+  "limacodid moth": group("Slug moth caterpillar", ""),
+  locust: group("Locust or grasshopper", "locusts and grasshoppers"),
+  "mango borer": group("Mango borer", "mango shoot borer and mango stem borer"),
+  mealybug: group("Mealybug", "Comstock and spherical mealybug"),
+  mites: group("Mites", "red spider mite, citrus red mite, rust mite, broad mite and other mites"),
+  "plant bug": group("Plant bug", "alfalfa, tarnished, green and other plant bugs"),
+  "rice leaf caterpillar": group(
+    "Rice leaf folder or caterpillar",
+    "rice leaf folder (leaf roller) and rice leaf caterpillar"
+  ),
+  "rice stem borer": group("Rice stem borer", "striped and yellow rice stem borer"),
+  "scale insect": group(
+    "Scale insect",
+    "cottony cushion, arrowhead, red wax, Florida red and black parlatoria scale"
+  ),
+  thrips: group("Thrips", "chilli, rice, wheat and lucerne thrips"),
+  // The training photos show longhorn beetles that bore into vines, not the helpful tiger beetles.
+  "tiger beetle": group("Grape borer beetle", "longhorn beetles whose larvae bore into grapevines"),
+  weevil: group("Weevil", "rice water, beet, alfalfa and mango weevils"),
+  whitefly: group("Whitefly", "greenhouse and orange spiny whitefly"),
+};
+
+/** Sound model labels, and species names in records saved before the image model used groups. */
 const SPECIES: Record<string, SpeciesInfo> = {
   "aphidoletes aphidimyza": {
     name: "Aphid midge",
@@ -91,8 +149,10 @@ const SPECIES: Record<string, SpeciesInfo> = {
 
 /** Labels without an entry come from IP102, a dataset of crop pests. */
 export function speciesInfo(label: string): SpeciesInfo {
+  const key = label.trim().toLowerCase().replace(/_/g, " ");
   return (
-    SPECIES[label.trim().toLowerCase().replace(/_/g, " ")] ?? {
+    GROUPS[key] ??
+    SPECIES[key] ?? {
       name: label.trim().replace(/^./, (c) => c.toUpperCase()),
       role: "pest",
       note: "",

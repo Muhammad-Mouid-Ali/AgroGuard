@@ -9,16 +9,16 @@ library of trusted documents, and keeps a record of which treatments worked.
 
 *Photo: J. Porter, from the Plantwise cutworm factsheet, CC BY-SA 4.0.*
 
-![A photo of a cotton jassid marked "Not sure: Leafhopper? 47%"](docs/detection.jpg)
+![A photo of a cotton jassid marked "Leafhopper or planthopper 62%"](docs/detection.jpg)
 
-*The jassid is a leafhopper, so the guess is right, but at 47% the app says it is not sure.
+*The jassid is a leafhopper, so the group is right. Scores below 50% are shown as "not sure".
 Photo: Surender Dalal, CC BY, from the Plantwise cotton jassid factsheet.*
 
 ![An answer about cotton jassids that cites the Plantwise factsheet it came from](docs/assistant.jpg)
 
 ## What it does
 
-- **Pest detection.** A YOLOv8 nano model with 102 pest classes runs in the browser through
+- **Pest detection.** A YOLOv8 nano model with 33 groups of pests runs in the browser through
   ONNX Runtime. Pictures are not uploaded, and no account is needed. Scores below 50% are shown as "not sure" and raise
   no alert.
 - **Farming assistant.** Each question is matched against the document library by meaning and
@@ -152,15 +152,23 @@ cd src/model-backend && pip install pytest httpx soundfile && python -m pytest
 
 ## Known limits
 
-- The image model's stored scores are mAP50 0.565 and mAP50-95 0.352. They come from the
-  validation set, not a separate test set.
-- The image model is weak on photos unlike its training data. In a small check on photos from the
-  Plantwise factsheets, six got a score of 50% or more, and only one of those was named correctly.
-  Two of the six were diseased fruit or leaves with no insect. Treat its answers as a hint.
+- The image model scores mAP50 0.727 and mAP50-95 0.442 on the 1,329 IP102 validation images, run
+  the way the app runs it. These images were also used to choose the weights, so this is not a
+  test score.
+- It names groups, not species. Most of its higher score over the 102-class model used before
+  comes from that: with the older model's answers merged into the same 33 groups, it scores 0.713
+  and 0.439.
+- Its weakest groups are slug moth caterpillars, meadow moths and whiteflies.
+- The library has advice for 13 of the 33 groups. For the others, such as mites, scale insects
+  and plant bugs, the app says it has no document.
+- The image model is weak on photos unlike its training data. In a check on 236 images from
+  the Plantwise factsheets, 45 got a score of 50% or more. By our own reading, 18 of those were in
+  the right group, 9 were close relatives of it, and 18 were wrong, some of them diseased fruit or
+  leaves with no insect. Treat its answers as a hint.
 - The image model knows pests only. It has no class for helpful insects, so it can label a
   ladybird or a bee as a pest.
 - The sample photos were picked because the model does something useful with them. They say
-  nothing about how accurate it is.
+  nothing about how accurate it is. The stem borer photo is also in the validation images.
 - The treatment results in field records are one person's notes, not a trial.
 - The 50% limit for "not sure" was chosen by hand and is not calibrated.
 - The weather is for Lahore unless the visitor shares their location or another default is set.

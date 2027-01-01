@@ -3,7 +3,7 @@ import { TREATMENT_SCHEMA, TREATMENT_SYSTEM_PROMPT } from "@/lib/agro-prompts";
 import { geminiConfigured, geminiErrorMessage, generateText } from "@/lib/gemini";
 import { citedSources, cleanCitations, passagesBlock, toSources, type Source } from "@/lib/rag/answer";
 import { searchLibrary } from "@/lib/rag/library";
-import { speciesInfo } from "@/lib/species";
+import { speciesInfo, type SpeciesInfo } from "@/lib/species";
 import AdviceCache from "@/models/adviceCache";
 
 const FIELDS = [
@@ -46,7 +46,7 @@ async function treatmentFor(label: string): Promise<PestTreatment> {
   const cached = await AdviceCache.findById(cacheKey).lean<{ advice: PestTreatment }>();
   if (cached) return { ...cached.advice, label };
 
-  const advice = await writeAdvice(label, info.name);
+  const advice = await writeAdvice(label, info);
   await AdviceCache.updateOne(
     { _id: cacheKey },
     { $set: { advice, expiresAt: new Date(Date.now() + CACHE_DAYS * 86_400_000) } },
@@ -55,8 +55,9 @@ async function treatmentFor(label: string): Promise<PestTreatment> {
   return advice;
 }
 
-async function writeAdvice(label: string, name: string): Promise<PestTreatment> {
-  const hits = await searchLibrary(`How to control ${name} (${label}) on crops`);
+async function writeAdvice(label: string, { name, covers }: SpeciesInfo): Promise<PestTreatment> {
+  const pest = covers ? `${name} (a group: ${covers})` : `${name} (${label})`;
+  const hits = await searchLibrary(`How to control ${pest} on crops`);
   if (!hits.length) {
     return empty(label, "no-source", NOT_COVERED);
   }
@@ -67,7 +68,7 @@ async function writeAdvice(label: string, name: string): Promise<PestTreatment> 
       contents: [
         {
           role: "user",
-          parts: [{ text: `${passagesBlock(hits)}\n\nPest: ${name} (${label})` }],
+          parts: [{ text: `${passagesBlock(hits)}\n\nPest: ${pest}` }],
         },
       ],
     })
