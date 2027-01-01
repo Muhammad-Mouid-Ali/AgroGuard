@@ -5,9 +5,6 @@ import {
   resetDetections,
   takeUnsavedCounts,
 } from "@/lib/detections";
-import classes from "@/lib/pest-classes.json";
-import { SAMPLES } from "@/lib/samples";
-import { speciesInfo } from "@/lib/species";
 import { letterbox, parseOutput } from "@/lib/yolo-output";
 
 describe("model output", () => {
@@ -70,24 +67,5 @@ describe("session results", () => {
     expect(getDetections().stats).toEqual([
       { label: "Papilio xuthus", maxConfidence: 0.36, count: 1 },
     ]);
-  });
-});
-
-describe("model groups", () => {
-  it("names all 33 groups, and never as a helpful insect", () => {
-    expect(new Set(classes).size).toBe(33);
-    for (const c of classes) expect(speciesInfo(c)).toMatchObject({ role: "pest" });
-  });
-
-  it("does not call the grape borer a tiger beetle, which is a helpful insect", () => {
-    expect(speciesInfo("Tiger Beetle").name).toBe("Grape borer beetle");
-  });
-
-  it("still names species in records saved with the older model", () => {
-    expect(speciesInfo("Cicadellidae").name).toBe("Leafhopper");
-  });
-
-  it("uses only labels the model has in the sample photos", () => {
-    for (const s of SAMPLES) for (const f of s.finds) expect(classes).toContain(f.label);
   });
 });

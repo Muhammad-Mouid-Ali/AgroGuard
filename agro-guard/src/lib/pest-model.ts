@@ -13,7 +13,7 @@ export type LabelledBox = Box & { label: string };
 let loading: Promise<{ ort: typeof import("onnxruntime-web/wasm"); session: InferenceSession }> | null =
   null;
 
-/** Downloads the model once (about 12 MB). A failed download can be retried. */
+/** Downloads the model once (about 13 MB). A failed download can be retried. */
 export function loadPestModel() {
   loading ??= (async () => {
     const ort = await import("onnxruntime-web/wasm");

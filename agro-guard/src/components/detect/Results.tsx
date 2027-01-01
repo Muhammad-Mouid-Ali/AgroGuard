@@ -81,12 +81,8 @@ function Find({
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h3 className="text-lg leading-snug font-bold">{info.name}</h3>
-          {info.covers ? (
-            <p className="text-sm text-moss">This group covers {info.covers}.</p>
-          ) : (
-            info.name.toLowerCase() !== find.label.toLowerCase() && (
-              <p className="text-sm text-moss">Model label: {find.label}</p>
-            )
+          {info.name.toLowerCase() !== find.label.toLowerCase() && (
+            <p className="text-sm text-moss">Model label: {find.label}</p>
           )}
         </div>
         <span className={`shrink-0 rounded-md px-2 py-0.5 text-sm font-semibold ${tagClass}`}>{tag}</span>
